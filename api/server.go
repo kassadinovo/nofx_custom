@@ -318,6 +318,12 @@ After activating, create or update a trader with this strategy_id to apply it.`,
 				`:id = EXACT id from GET /api/strategies. Creates a copy with " (copy)" appended to the name.`,
 				s.handleDuplicateStrategy)
 
+			// Backtest sandbox
+			s.routeWithSchema(protected, "POST", "/backtest/run", "Run strategy backtest against historical data",
+				`Body: {"symbols":["BTCUSDT"],"timeframe":"1h","start_time":"2026-03-01T00:00:00Z","end_time":"2026-04-01T00:00:00Z","initial_balance":10000,"strategy_config":<StrategyConfig>,"sample_interval":3,"model":"deepseek"}
+				Returns: BacktestResult with equity_curve, trades, win_rate, max_drawdown, total_return_pct`,
+				s.RunBacktest)
+
 			// Data for specified trader (using query parameter ?trader_id=xxx)
 			// IMPORTANT: All ?trader_id= values must be the EXACT "trader_id" field from GET /api/my-traders
 			s.routeWithSchema(protected, "GET", "/status", "Trader running status",

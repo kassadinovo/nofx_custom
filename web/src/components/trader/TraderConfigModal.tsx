@@ -34,6 +34,7 @@ interface FormState {
   strategy_id: string
   is_cross_margin: boolean
   show_in_competition: boolean
+  reverse_operation: boolean
   scan_interval_minutes: number
   initial_balance?: number
 }
@@ -65,6 +66,7 @@ export function TraderConfigModal({
     strategy_id: '',
     is_cross_margin: true,
     show_in_competition: true,
+    reverse_operation: false,
     scan_interval_minutes: 3,
   })
   const [isSaving, setIsSaving] = useState(false)
@@ -104,6 +106,7 @@ export function TraderConfigModal({
       setFormData({
         ...traderData,
         strategy_id: traderData.strategy_id || '',
+        reverse_operation: traderData.reverse_operation || false,
       })
     } else if (!isEditMode) {
       setFormData({
@@ -113,6 +116,7 @@ export function TraderConfigModal({
         strategy_id: '',
         is_cross_margin: true,
         show_in_competition: true,
+        reverse_operation: false,
         scan_interval_minutes: 3,
       })
     }
@@ -197,6 +201,7 @@ export function TraderConfigModal({
         strategy_id: formData.strategy_id,
         is_cross_margin: formData.is_cross_margin,
         show_in_competition: formData.show_in_competition,
+        reverse_operation: formData.reverse_operation,
         scan_interval_minutes: formData.scan_interval_minutes,
       }
 
@@ -492,6 +497,42 @@ export function TraderConfigModal({
                 </div>
                   <p className="text-xs text-[#848E9C] mt-1">
                     {t('hiddenInCompetition', language)}
+                </p>
+              </div>
+
+              {/* Reverse Operation */}
+              <div>
+                <label className="text-sm text-[#EAECEF] block mb-2">
+                  {language === 'zh' ? '反向操作' : 'Reverse Operation'}
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleInputChange('reverse_operation', true)}
+                    className={`flex-1 px-3 py-2 rounded text-sm ${
+                      formData.reverse_operation
+                        ? 'bg-[#F0B90B] text-black'
+                        : 'bg-[#0B0E11] text-[#848E9C] border border-[#2B3139]'
+                    }`}
+                  >
+                    {language === 'zh' ? '开启' : 'On'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleInputChange('reverse_operation', false)}
+                    className={`flex-1 px-3 py-2 rounded text-sm ${
+                      !formData.reverse_operation
+                        ? 'bg-[#F0B90B] text-black'
+                        : 'bg-[#0B0E11] text-[#848E9C] border border-[#2B3139]'
+                    }`}
+                  >
+                    {language === 'zh' ? '关闭' : 'Off'}
+                  </button>
+                </div>
+                <p className="text-xs text-[#848E9C] mt-1">
+                  {language === 'zh'
+                    ? '开启后AI做多将实际做空，AI做空将实际做多'
+                    : 'When enabled, AI long becomes short and vice versa'}
                 </p>
               </div>
 

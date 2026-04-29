@@ -444,6 +444,7 @@ type safeTraderToolConfig struct {
 	IsRunning            bool    `json:"is_running"`
 	IsCrossMargin        bool    `json:"is_cross_margin"`
 	ShowInCompetition    bool    `json:"show_in_competition"`
+	ReverseOperation     bool    `json:"reverse_operation,omitempty"`
 	BTCETHLeverage       int     `json:"btc_eth_leverage,omitempty"`
 	AltcoinLeverage      int     `json:"altcoin_leverage,omitempty"`
 	TradingSymbols       string  `json:"trading_symbols,omitempty"`
@@ -482,6 +483,7 @@ type manageTraderArgs struct {
 	SystemPromptTemplate string   `json:"system_prompt_template"`
 	UseAI500             *bool    `json:"use_ai500"`
 	UseOITop             *bool    `json:"use_oi_top"`
+	ReverseOperation     *bool    `json:"reverse_operation"`
 }
 
 func safeExchangeForTool(ex *store.Exchange) safeExchangeToolConfig {
@@ -538,6 +540,7 @@ func safeTraderForTool(trader *store.Trader, isRunning bool) safeTraderToolConfi
 		IsRunning:            isRunning,
 		IsCrossMargin:        trader.IsCrossMargin,
 		ShowInCompetition:    trader.ShowInCompetition,
+		ReverseOperation:     trader.ReverseOperation,
 		BTCETHLeverage:       trader.BTCETHLeverage,
 		AltcoinLeverage:      trader.AltcoinLeverage,
 		TradingSymbols:       trader.TradingSymbols,
@@ -1375,6 +1378,10 @@ func (a *Agent) toolCreateTrader(storeUserID string, args manageTraderArgs) stri
 	if args.UseOITop != nil {
 		useOITop = *args.UseOITop
 	}
+	reverseOperation := false
+	if args.ReverseOperation != nil {
+		reverseOperation = *args.ReverseOperation
+	}
 	systemPromptTemplate := strings.TrimSpace(args.SystemPromptTemplate)
 	if systemPromptTemplate == "" {
 		systemPromptTemplate = "default"
@@ -1401,6 +1408,7 @@ func (a *Agent) toolCreateTrader(storeUserID string, args manageTraderArgs) stri
 		TradingSymbols:       strings.TrimSpace(args.TradingSymbols),
 		UseAI500:             useAI500,
 		UseOITop:             useOITop,
+		ReverseOperation:     reverseOperation,
 		CustomPrompt:         strings.TrimSpace(args.CustomPrompt),
 		OverrideBasePrompt:   overrideBasePrompt,
 		SystemPromptTemplate: systemPromptTemplate,
@@ -1474,6 +1482,7 @@ func (a *Agent) toolUpdateTrader(storeUserID string, args manageTraderArgs) stri
 		TradingSymbols:       existing.TradingSymbols,
 		UseAI500:             existing.UseAI500,
 		UseOITop:             existing.UseOITop,
+		ReverseOperation:     existing.ReverseOperation,
 		CustomPrompt:         existing.CustomPrompt,
 		OverrideBasePrompt:   existing.OverrideBasePrompt,
 		SystemPromptTemplate: existing.SystemPromptTemplate,
@@ -1516,6 +1525,9 @@ func (a *Agent) toolUpdateTrader(storeUserID string, args manageTraderArgs) stri
 	}
 	if args.UseOITop != nil {
 		record.UseOITop = *args.UseOITop
+	}
+	if args.ReverseOperation != nil {
+		record.ReverseOperation = *args.ReverseOperation
 	}
 	if err := a.store.Trader().Update(record); err != nil {
 		return fmt.Sprintf(`{"error":"failed to update trader: %s"}`, err)

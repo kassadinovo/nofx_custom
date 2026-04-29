@@ -1,4 +1,4 @@
-import { Clock, Activity, TrendingUp, BarChart2, Info, Lock, ExternalLink, Zap, Check, AlertCircle, Key } from 'lucide-react'
+import { Clock, Activity, TrendingUp, BarChart2, Info, Lock, ExternalLink, Zap, Check, AlertCircle, Key, Radio } from 'lucide-react'
 import type { IndicatorConfig } from '../../types'
 import { indicator, ts } from '../../i18n/strategy-translations'
 import { NofxSelect } from '../ui/select'
@@ -249,26 +249,114 @@ export function IndicatorEditor({
                 </div>
                 <p className="text-[10px] mt-1" style={{ color: '#5E6673' }}>{ts(indicator.quantDataDesc, language)}</p>
                 {config.enable_quant_data && (
+                  <>
+                    <div className="flex gap-3 mt-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={config.enable_quant_oi !== false}
+                          onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_quant_oi: e.target.checked }) }}
+                          disabled={disabled}
+                          className="w-3 h-3 rounded accent-blue-500"
+                        />
+                        <span className="text-[10px]" style={{ color: '#EAECEF' }}>OI</span>
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={config.enable_quant_netflow !== false}
+                          onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_quant_netflow: e.target.checked }) }}
+                          disabled={disabled}
+                          className="w-3 h-3 rounded accent-blue-500"
+                        />
+                        <span className="text-[10px]" style={{ color: '#EAECEF' }}>Netflow</span>
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '缓存周期' : 'Cache Cycle'}:
+                      </span>
+                      <NofxSelect
+                        value={config.quant_data_cycle_count || 3}
+                        onChange={(val) => !disabled && onChange({ ...config, quant_data_cycle_count: parseInt(val) || 3 })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[1,2,3,4,5,6,7,8,9,10].map(n => ({ value: n, label: String(n) }))}
+                      />
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '默认 3' : 'Default 3'}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Binance Free Quant Data */}
+              <div
+                className="p-2.5 rounded-lg transition-all cursor-pointer"
+                style={{
+                  background: config.enable_binance_quant ? 'rgba(16, 185, 129, 0.1)' : 'rgba(30, 35, 41, 0.5)',
+                  border: config.enable_binance_quant ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(43, 49, 57, 0.5)',
+                  opacity: disabled ? 0.5 : 1,
+                }}
+                onClick={() => !disabled && onChange({ ...config, enable_binance_quant: !config.enable_binance_quant })}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full" style={{ background: '#10b981' }} />
+                    <span className="text-xs font-medium" style={{ color: '#EAECEF' }}>
+                      {language === 'zh' ? '币安免费量化数据' : 'Binance Free Quant Data'}
+                    </span>
+                    <span
+                      className="text-[9px] px-1.5 py-0.5 rounded font-medium"
+                      style={{ background: 'rgba(16,185,129,0.2)', color: '#34d399', border: '1px solid rgba(16,185,129,0.3)' }}
+                    >
+                      FREE
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={config.enable_binance_quant || false}
+                    onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_binance_quant: e.target.checked }) }}
+                    disabled={disabled}
+                    className="w-3.5 h-3.5 rounded accent-emerald-500"
+                  />
+                </div>
+                <p className="text-[10px] mt-1" style={{ color: '#5E6673' }}>
+                  {language === 'zh' ? '币安期货免费接口：OI、24h涨跌、大户多空比' : 'Binance Futures free API: OI, 24h change, L/S ratio'}
+                </p>
+                {config.enable_binance_quant && (
                   <div className="flex gap-3 mt-2">
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={config.enable_quant_oi !== false}
-                        onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_quant_oi: e.target.checked }) }}
+                        checked={config.enable_binance_quant_oi !== false}
+                        onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_binance_quant_oi: e.target.checked }) }}
                         disabled={disabled}
-                        className="w-3 h-3 rounded accent-blue-500"
+                        className="w-3 h-3 rounded accent-emerald-500"
                       />
                       <span className="text-[10px]" style={{ color: '#EAECEF' }}>OI</span>
                     </label>
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={config.enable_quant_netflow !== false}
-                        onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_quant_netflow: e.target.checked }) }}
+                        checked={config.enable_binance_quant_price !== false}
+                        onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_binance_quant_price: e.target.checked }) }}
                         disabled={disabled}
-                        className="w-3 h-3 rounded accent-blue-500"
+                        className="w-3 h-3 rounded accent-emerald-500"
                       />
-                      <span className="text-[10px]" style={{ color: '#EAECEF' }}>Netflow</span>
+                      <span className="text-[10px]" style={{ color: '#EAECEF' }}>24h</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.enable_binance_quant_lsr !== false}
+                        onChange={(e) => { e.stopPropagation(); !disabled && onChange({ ...config, enable_binance_quant_lsr: e.target.checked }) }}
+                        disabled={disabled}
+                        className="w-3 h-3 rounded accent-emerald-500"
+                      />
+                      <span className="text-[10px]" style={{ color: '#EAECEF' }}>L/S</span>
                     </label>
                   </div>
                 )}
@@ -309,24 +397,42 @@ export function IndicatorEditor({
                 </div>
                 <p className="text-[10px] mt-1" style={{ color: '#5E6673' }}>{ts(indicator.oiRankingDesc, language)}</p>
                 {config.enable_oi_ranking && (
-                  <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
-                    <NofxSelect
-                      value={config.oi_ranking_duration || '1h'}
-                      onChange={(val) => !disabled && onChange({ ...config, oi_ranking_duration: val })}
-                      disabled={disabled}
-                      className="flex-1 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[{ value: '1h', label: '1h' }, { value: '4h', label: '4h' }, { value: '24h', label: '24h' }]}
-                    />
-                    <NofxSelect
-                      value={config.oi_ranking_limit || 10}
-                      onChange={(val) => !disabled && onChange({ ...config, oi_ranking_limit: parseInt(val) })}
-                      disabled={disabled}
-                      className="w-14 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
-                    />
-                  </div>
+                  <>
+                    <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <NofxSelect
+                        value={config.oi_ranking_duration || '1h'}
+                        onChange={(val) => !disabled && onChange({ ...config, oi_ranking_duration: val })}
+                        disabled={disabled}
+                        className="flex-1 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[{ value: '1h', label: '1h' }, { value: '4h', label: '4h' }, { value: '24h', label: '24h' }]}
+                      />
+                      <NofxSelect
+                        value={config.oi_ranking_limit || 10}
+                        onChange={(val) => !disabled && onChange({ ...config, oi_ranking_limit: parseInt(val) })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '缓存周期' : 'Cache Cycle'}:
+                      </span>
+                      <NofxSelect
+                        value={config.oi_ranking_cycle_count || 3}
+                        onChange={(val) => !disabled && onChange({ ...config, oi_ranking_cycle_count: parseInt(val) || 3 })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[1,2,3,4,5,6,7,8,9,10].map(n => ({ value: n, label: String(n) }))}
+                      />
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '默认 3' : 'Default 3'}
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -365,24 +471,42 @@ export function IndicatorEditor({
                 </div>
                 <p className="text-[10px] mt-1" style={{ color: '#5E6673' }}>{ts(indicator.netflowRankingDesc, language)}</p>
                 {config.enable_netflow_ranking && (
-                  <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
-                    <NofxSelect
-                      value={config.netflow_ranking_duration || '1h'}
-                      onChange={(val) => !disabled && onChange({ ...config, netflow_ranking_duration: val })}
-                      disabled={disabled}
-                      className="flex-1 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[{ value: '1h', label: '1h' }, { value: '4h', label: '4h' }, { value: '24h', label: '24h' }]}
-                    />
-                    <NofxSelect
-                      value={config.netflow_ranking_limit || 10}
-                      onChange={(val) => !disabled && onChange({ ...config, netflow_ranking_limit: parseInt(val) })}
-                      disabled={disabled}
-                      className="w-14 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
-                    />
-                  </div>
+                  <>
+                    <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <NofxSelect
+                        value={config.netflow_ranking_duration || '1h'}
+                        onChange={(val) => !disabled && onChange({ ...config, netflow_ranking_duration: val })}
+                        disabled={disabled}
+                        className="flex-1 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[{ value: '1h', label: '1h' }, { value: '4h', label: '4h' }, { value: '24h', label: '24h' }]}
+                      />
+                      <NofxSelect
+                        value={config.netflow_ranking_limit || 10}
+                        onChange={(val) => !disabled && onChange({ ...config, netflow_ranking_limit: parseInt(val) })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '缓存周期' : 'Cache Cycle'}:
+                      </span>
+                      <NofxSelect
+                        value={config.netflow_ranking_cycle_count || 5}
+                        onChange={(val) => !disabled && onChange({ ...config, netflow_ranking_cycle_count: parseInt(val) || 5 })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[1,2,3,4,5,6,7,8,9,10].map(n => ({ value: n, label: String(n) }))}
+                      />
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '默认 5' : 'Default 5'}
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -421,29 +545,47 @@ export function IndicatorEditor({
                 </div>
                 <p className="text-[10px] mt-1" style={{ color: '#5E6673' }}>{ts(indicator.priceRankingDesc, language)}</p>
                 {config.enable_price_ranking && (
-                  <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
-                    <NofxSelect
-                      value={config.price_ranking_duration || '1h,4h,24h'}
-                      onChange={(val) => !disabled && onChange({ ...config, price_ranking_duration: val })}
-                      disabled={disabled}
-                      className="flex-1 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[
-                        { value: '1h', label: '1h' },
-                        { value: '4h', label: '4h' },
-                        { value: '24h', label: '24h' },
-                        { value: '1h,4h,24h', label: ts(indicator.priceRankingMulti, language) },
-                      ]}
-                    />
-                    <NofxSelect
-                      value={config.price_ranking_limit || 10}
-                      onChange={(val) => !disabled && onChange({ ...config, price_ranking_limit: parseInt(val) })}
-                      disabled={disabled}
-                      className="w-14 px-2 py-1 rounded text-[10px]"
-                      style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                      options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
-                    />
-                  </div>
+                  <>
+                    <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <NofxSelect
+                        value={config.price_ranking_duration || '1h,4h,24h'}
+                        onChange={(val) => !disabled && onChange({ ...config, price_ranking_duration: val })}
+                        disabled={disabled}
+                        className="flex-1 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[
+                          { value: '1h', label: '1h' },
+                          { value: '4h', label: '4h' },
+                          { value: '24h', label: '24h' },
+                          { value: '1h,4h,24h', label: ts(indicator.priceRankingMulti, language) },
+                        ]}
+                      />
+                      <NofxSelect
+                        value={config.price_ranking_limit || 10}
+                        onChange={(val) => !disabled && onChange({ ...config, price_ranking_limit: parseInt(val) })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '缓存周期' : 'Cache Cycle'}:
+                      </span>
+                      <NofxSelect
+                        value={config.price_ranking_cycle_count || 2}
+                        onChange={(val) => !disabled && onChange({ ...config, price_ranking_cycle_count: parseInt(val) || 2 })}
+                        disabled={disabled}
+                        className="w-14 px-2 py-1 rounded text-[10px]"
+                        style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                        options={[1,2,3,4,5,6,7,8,9,10].map(n => ({ value: n, label: String(n) }))}
+                      />
+                      <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                        {language === 'zh' ? '默认 2' : 'Default 2'}
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -496,6 +638,90 @@ export function IndicatorEditor({
               className="w-5 h-5 rounded accent-yellow-500 cursor-not-allowed"
             />
           </div>
+
+          {/* Exchange Direct K-lines Toggle */}
+          <div
+            className="flex items-center justify-between p-2.5 rounded-lg cursor-pointer"
+            style={{ background: 'rgba(14, 203, 129, 0.05)', border: '1px solid rgba(14, 203, 129, 0.15)' }}
+            onClick={() => !disabled && onChange({ ...config, enable_exchange_direct_klines: !config.enable_exchange_direct_klines })}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(14, 203, 129, 0.1)' }}>
+                <Zap className="w-4 h-4" style={{ color: '#0ECB81' }} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium" style={{ color: '#EAECEF' }}>{ts(indicator.exchangeDirectKlines, language)}</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(14, 203, 129, 0.15)', color: '#0ECB81' }}>
+                    {ts(indicator.experimental, language)}
+                  </span>
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: '#848E9C' }}>{ts(indicator.exchangeDirectKlinesDesc, language)}</p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_exchange_direct_klines || false}
+              onChange={(e) => !disabled && onChange({ ...config, enable_exchange_direct_klines: e.target.checked })}
+              disabled={disabled}
+              className="w-5 h-5 rounded accent-green-500"
+            />
+          </div>
+
+          {/* WebSocket K-lines Toggle */}
+          <div
+            className="flex items-center justify-between p-2.5 rounded-lg cursor-pointer"
+            style={{ background: 'rgba(240, 185, 11, 0.05)', border: '1px solid rgba(240, 185, 11, 0.15)' }}
+            onClick={() => !disabled && onChange({ ...config, enable_websocket_klines: !config.enable_websocket_klines })}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(240, 185, 11, 0.1)' }}>
+                <Radio className="w-4 h-4" style={{ color: '#F0B90B' }} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium" style={{ color: '#EAECEF' }}>{ts(indicator.websocketKlines, language)}</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: 'rgba(240, 185, 11, 0.15)', color: '#F0B90B' }}>
+                    {ts(indicator.experimental, language)}
+                  </span>
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: '#848E9C' }}>{ts(indicator.websocketKlinesDesc, language)}</p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_websocket_klines || false}
+              onChange={(e) => !disabled && onChange({ ...config, enable_websocket_klines: e.target.checked })}
+              disabled={disabled}
+              className="w-5 h-5 rounded accent-yellow-500"
+            />
+          </div>
+
+          {/* WebSocket timeout dropdown (only when enabled) */}
+          {config.enable_websocket_klines && (
+            <div className="flex items-center gap-2 px-2.5 -mt-3 mb-2" onClick={(e) => e.stopPropagation()}>
+              <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                {ts(indicator.websocketKlinesTimeout, language)}:
+              </span>
+              <NofxSelect
+                value={config.websocket_kline_timeout_seconds || 5}
+                onChange={(val) => !disabled && onChange({ ...config, websocket_kline_timeout_seconds: parseInt(val) || 5 })}
+                disabled={disabled}
+                className="w-16 px-2 py-1 rounded text-[10px]"
+                style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
+                options={[
+                  { value: 3, label: '3s' },
+                  { value: 5, label: '5s' },
+                  { value: 10, label: '10s' },
+                  { value: 15, label: '15s' },
+                  { value: 30, label: '30s' },
+                ]}
+              />
+              <span className="text-[10px]" style={{ color: '#5E6673' }}>
+                {language === 'zh' ? '默认 5' : 'Default 5'}
+              </span>
+            </div>
+          )}
 
           {/* Timeframe Selection */}
           <div>

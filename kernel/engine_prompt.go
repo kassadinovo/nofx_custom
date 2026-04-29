@@ -141,10 +141,14 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd\n")
 	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n\n")
 
-	// 8. Custom Prompt
-	if e.config.CustomPrompt != "" {
+	// 8. Custom Prompt (A/B test support)
+	customPrompt := e.config.CustomPrompt
+	if strings.ToLower(e.abVariant) == "b" && e.config.CustomPromptVariantB != "" {
+		customPrompt = e.config.CustomPromptVariantB
+	}
+	if customPrompt != "" {
 		sb.WriteString("# 📌 Personalized Trading Strategy\n\n")
-		sb.WriteString(e.config.CustomPrompt)
+		sb.WriteString(customPrompt)
 		sb.WriteString("\n\n")
 		sb.WriteString("Note: The above personalized strategy is a supplement to the basic rules and cannot violate the basic risk control principles.\n")
 	}
@@ -366,6 +370,11 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		if ctx.QuantDataMap != nil {
 			if quantData, hasQuant := ctx.QuantDataMap[coin.Symbol]; hasQuant {
 				sb.WriteString(e.formatQuantData(quantData))
+			}
+		}
+		if ctx.BinanceQuantDataMap != nil {
+			if bqData, hasBQ := ctx.BinanceQuantDataMap[coin.Symbol]; hasBQ {
+				sb.WriteString(e.formatBinanceQuantData(bqData))
 			}
 		}
 		sb.WriteString("\n")
@@ -746,6 +755,36 @@ func (e *StrategyEngine) formatQuantData(data *QuantData) string {
 				}
 			}
 		}
+	}
+
+	return sb.String()
+}
+
+// formatBinanceQuantData formats free Binance quant data into prompt text.
+func (e *StrategyEngine) formatBinanceQuantData(data *BinanceQuantData) string {
+	if data == nil {
+		return ""
+	}
+
+	indicators := e.config.Indicators
+	if !indicators.EnableBinanceQuant {
+		return ""
+	}
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("📊 %s Binance Free Quant Data:\n", data.Symbol))
+
+	if indicators.EnableBinanceQuantPrice {
+		sb.WriteString(fmt.Sprintf("  24h Change: %+.2f%% | 24h Volume: %.2fM USDT\n",
+			data.PriceChange24h, data.QuoteVolume24h/1e6))
+	}
+
+	if indicators.EnableBinanceQuantOI && data.OpenInterest > 0 {
+		sb.WriteString(fmt.Sprintf("  Open Interest: %.2fM USDT\n", data.OpenInterest/1e6))
+	}
+
+	if indicators.EnableBinanceQuantLSR && data.LongShortRatio > 0 {
+		sb.WriteString(fmt.Sprintf("  Top Traders Long/Short Ratio: %.2f (>1=long bias, <1=short bias)\n", data.LongShortRatio))
 	}
 
 	return sb.String()

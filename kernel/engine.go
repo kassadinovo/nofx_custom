@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"nofx/logger"
@@ -13,7 +14,10 @@ import (
 	"nofx/provider/nofxos"
 	"nofx/security"
 	"nofx/store"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -102,13 +106,15 @@ type Context struct {
 	MarketDataMap      map[string]*market.Data            `json:"-"`
 	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
 	OITopDataMap       map[string]*OITopData              `json:"-"`
-	QuantDataMap       map[string]*QuantData              `json:"-"`
-	OIRankingData      *nofxos.OIRankingData              `json:"-"` // Market-wide OI ranking data
+	QuantDataMap        map[string]*QuantData              `json:"-"`
+	BinanceQuantDataMap map[string]*BinanceQuantData       `json:"-"`
+	OIRankingData       *nofxos.OIRankingData              `json:"-"` // Market-wide OI ranking data
 	NetFlowRankingData *nofxos.NetFlowRankingData         `json:"-"` // Market-wide fund flow ranking data
 	PriceRankingData   *nofxos.PriceRankingData           `json:"-"` // Market-wide price gainers/losers
 	BTCETHLeverage     int                                `json:"-"`
 	AltcoinLeverage    int                                `json:"-"`
 	Timeframes         []string                           `json:"-"`
+	ExchangeName       string                             `json:"-"` // Exchange identifier for direct kline feed
 }
 
 // Decision AI trading decision
@@ -176,14 +182,53 @@ type OIDeltaData struct {
 	OIDeltaPercent float64 `json:"oi_delta_percent"`
 }
 
+// BinanceQuantData free Binance quant data per symbol (OI, price change, long/short ratio)
+type BinanceQuantData struct {
+	Symbol         string  `json:"symbol"`
+	PriceChange24h float64 `json:"price_change_24h"`
+	QuoteVolume24h float64 `json:"quote_volume_24h"`
+	OpenInterest   float64 `json:"open_interest"`
+	LongShortRatio float64 `json:"long_short_ratio"` // top traders account long/short ratio
+}
+
 // ============================================================================
 // StrategyEngine - Core Strategy Execution Engine
 // ============================================================================
 
 // StrategyEngine strategy execution engine
 type StrategyEngine struct {
-	config       *store.StrategyConfig
-	nofxosClient *nofxos.Client
+	config            *store.StrategyConfig
+	nofxosClient      *nofxos.Client
+	ai500CycleCounter int
+	cachedAI500Coins  []CandidateCoin
+	ai500CycleMutex   sync.Mutex
+
+	// A/B test variant for prompt testing ("" or "a" = default, "b" = variant B)
+	abVariant string
+
+	// Per-paid-endpoint cache state (mirrors AI500 pattern).
+	// cycleCount <= 0 → use type default; == 1 → no cache; >= 2 → reuse cache for cycleCount-1 cycles.
+	quantDataCycleCounter int
+	cachedQuantData       map[string]*QuantData
+	quantDataCycleMutex   sync.Mutex
+
+	oiRankingCycleCounter int
+	cachedOIRankingData   *nofxos.OIRankingData
+	oiRankingCycleMutex   sync.Mutex
+
+	netFlowRankingCycleCounter int
+	cachedNetFlowRankingData   *nofxos.NetFlowRankingData
+	netFlowRankingCycleMutex   sync.Mutex
+
+	priceRankingCycleCounter int
+	cachedPriceRankingData   *nofxos.PriceRankingData
+	priceRankingCycleMutex   sync.Mutex
+
+	// deadSymbols tracks symbols whose quant data returned 404 (not found) to avoid
+	// burning x402 payments on every cycle. Entries expire after deadSymbolsTTL.
+	deadSymbols      map[string]time.Time
+	deadSymbolsMutex sync.RWMutex
+	deadSymbolsTTL   time.Duration
 }
 
 // NewStrategyEngine creates strategy execution engine.
@@ -219,9 +264,21 @@ func NewStrategyEngine(config *store.StrategyConfig, claw402WalletKey ...string)
 	}
 
 	return &StrategyEngine{
-		config:       config,
-		nofxosClient: client,
+		config:         config,
+		nofxosClient:   client,
+		deadSymbols:    make(map[string]time.Time),
+		deadSymbolsTTL: 6 * time.Hour,
 	}
+}
+
+// SetABVariant sets the A/B test variant for prompt generation.
+func (e *StrategyEngine) SetABVariant(v string) {
+	e.abVariant = v
+}
+
+// GetABVariant returns the current A/B test variant.
+func (e *StrategyEngine) GetABVariant() string {
+	return e.abVariant
 }
 
 // GetRiskControlConfig gets risk control configuration
@@ -283,7 +340,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			}
 			return e.filterExcludedCoins(candidates), nil
 		}
-		coins, err := e.getAI500Coins(coinSource.AI500Limit)
+		coins, err := e.getAI500CoinsWithCycle(coinSource.AI500Limit, coinSource.AI500CycleCount)
 		if err != nil {
 			return nil, err
 		}
@@ -368,9 +425,28 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		}
 		return e.filterExcludedCoins(coins), nil
 
+	case "binance_top":
+		// Top N Binance coins by 24h momentum (free API)
+		if !coinSource.UseBinanceTop {
+			logger.Infof("⚠️  source_type is 'binance_top' but use_binance_top is false, falling back to static coins")
+			for _, symbol := range coinSource.StaticCoins {
+				symbol = market.Normalize(symbol)
+				candidates = append(candidates, CandidateCoin{
+					Symbol:  symbol,
+					Sources: []string{"static"},
+				})
+			}
+			return e.filterExcludedCoins(candidates), nil
+		}
+		coins, err := e.getBinanceTopCoins(coinSource.BinanceTopLimit)
+		if err != nil {
+			return nil, err
+		}
+		return e.filterExcludedCoins(coins), nil
+
 	case "mixed":
 		if coinSource.UseAI500 {
-			poolCoins, err := e.getAI500Coins(coinSource.AI500Limit)
+			poolCoins, err := e.getAI500CoinsWithCycle(coinSource.AI500Limit, coinSource.AI500CycleCount)
 			if err != nil {
 				logger.Infof("⚠️  Failed to get AI500 coins: %v", err)
 			} else {
@@ -420,6 +496,17 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			} else {
 				for _, coin := range hyperMainCoins {
 					symbolSources[coin.Symbol] = append(symbolSources[coin.Symbol], "hyper_main")
+				}
+			}
+		}
+
+		if coinSource.UseBinanceTop {
+			binanceCoins, err := e.getBinanceTopCoins(coinSource.BinanceTopLimit)
+			if err != nil {
+				logger.Infof("⚠️  Failed to get Binance Top coins: %v", err)
+			} else {
+				for _, coin := range binanceCoins {
+					symbolSources[coin.Symbol] = append(symbolSources[coin.Symbol], "binance_top")
 				}
 			}
 		}
@@ -490,6 +577,36 @@ func (e *StrategyEngine) getAI500Coins(limit int) ([]CandidateCoin, error) {
 		})
 	}
 	return candidates, nil
+}
+
+func (e *StrategyEngine) getAI500CoinsWithCycle(limit int, cycleCount int) ([]CandidateCoin, error) {
+	if cycleCount <= 1 {
+		return e.getAI500Coins(limit)
+	}
+
+	e.ai500CycleMutex.Lock()
+	defer e.ai500CycleMutex.Unlock()
+
+	e.ai500CycleCounter++
+	if (e.ai500CycleCounter-1)%cycleCount != 0 {
+		if len(e.cachedAI500Coins) > 0 {
+			logger.Infof("📋 AI500 cycle %d/%d: using cached %d coins", e.ai500CycleCounter, cycleCount, len(e.cachedAI500Coins))
+			return e.cachedAI500Coins, nil
+		}
+	}
+
+	coins, err := e.getAI500Coins(limit)
+	if err != nil {
+		if len(e.cachedAI500Coins) > 0 {
+			logger.Infof("⚠️ AI500 fetch failed, using cached %d coins", len(e.cachedAI500Coins))
+			return e.cachedAI500Coins, nil
+		}
+		return nil, err
+	}
+
+	e.cachedAI500Coins = coins
+	logger.Infof("📋 AI500 cycle %d/%d: fetched and cached %d coins", e.ai500CycleCounter, cycleCount, len(coins))
+	return coins, nil
 }
 
 func (e *StrategyEngine) getOITopCoins(limit int) ([]CandidateCoin, error) {
@@ -583,6 +700,69 @@ func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 		})
 	}
 	logger.Infof("✅ Loaded %d Hyperliquid main coins (hyper_main) by 24h volume", len(candidates))
+	return candidates, nil
+}
+
+// getBinanceTopCoins returns top N Binance futures coins by 24h momentum (free API)
+// Scoring: combines price change magnitude with volume to find high-momentum liquid coins
+func (e *StrategyEngine) getBinanceTopCoins(limit int) ([]CandidateCoin, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+
+	client := market.NewAPIClient()
+	tickers, err := client.Get24hTickers()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get Binance 24h tickers: %w", err)
+	}
+
+	// Filter USDT perpetuals with sufficient liquidity and score by momentum
+	type scoredCoin struct {
+		symbol string
+		score  float64
+	}
+	var scored []scoredCoin
+
+	for _, t := range tickers {
+		// Only USDT perpetuals
+		if !strings.HasSuffix(t.Symbol, "USDT") {
+			continue
+		}
+		// Skip stablecoin pairs
+		base := strings.TrimSuffix(t.Symbol, "USDT")
+		if base == "USDC" || base == "BUSD" || base == "FDUSD" || base == "TUSD" {
+			continue
+		}
+
+		priceChangePct, _ := strconv.ParseFloat(t.PriceChangePercent, 64)
+		quoteVolume, _ := strconv.ParseFloat(t.QuoteVolume, 64)
+
+		// Minimum liquidity threshold: 10M USDT 24h volume
+		if quoteVolume < 10_000_000 {
+			continue
+		}
+
+		// Score = |price change %| * log(quote volume)
+		// This favors coins with large moves AND high liquidity
+		score := math.Abs(priceChangePct) * math.Log(quoteVolume)
+		scored = append(scored, scoredCoin{symbol: t.Symbol, score: score})
+	}
+
+	// Sort by score descending
+	sort.Slice(scored, func(i, j int) bool {
+		return scored[i].score > scored[j].score
+	})
+
+	var candidates []CandidateCoin
+	for i := 0; i < len(scored) && i < limit; i++ {
+		symbol := market.Normalize(scored[i].symbol)
+		candidates = append(candidates, CandidateCoin{
+			Symbol:  symbol,
+			Sources: []string{"binance_top"},
+		})
+	}
+
+	logger.Infof("✅ Selected %d Binance Top coins by 24h momentum (free API)", len(candidates))
 	return candidates, nil
 }
 
@@ -745,7 +925,9 @@ func (e *StrategyEngine) FetchQuantData(symbol string) (*QuantData, error) {
 	return quantData, nil
 }
 
-// FetchQuantDataBatch batch fetches quantitative data
+// FetchQuantDataBatch batch fetches quantitative data.
+// Symbols that previously returned 404 are skipped for deadSymbolsTTL to avoid
+// burning x402 payments on every cycle.
 func (e *StrategyEngine) FetchQuantDataBatch(symbols []string) map[string]*QuantData {
 	result := make(map[string]*QuantData)
 
@@ -753,10 +935,20 @@ func (e *StrategyEngine) FetchQuantDataBatch(symbols []string) map[string]*Quant
 		return result
 	}
 
+	symbols = e.filterDeadSymbols(symbols)
+	if len(symbols) == 0 {
+		return result
+	}
+
 	for _, symbol := range symbols {
 		data, err := e.FetchQuantData(symbol)
 		if err != nil {
-			logger.Infof("⚠️  Failed to fetch quantitative data for %s: %v", symbol, err)
+			if isNotFoundError(err) {
+				e.markDeadSymbol(symbol)
+				logger.Infof("📵 %s quant data not found (404), skipping for %v", symbol, e.deadSymbolsTTL)
+			} else {
+				logger.Infof("⚠️  Failed to fetch quantitative data for %s: %v", symbol, err)
+			}
 			continue
 		}
 		if data != nil {
@@ -765,6 +957,45 @@ func (e *StrategyEngine) FetchQuantDataBatch(symbols []string) map[string]*Quant
 	}
 
 	return result
+}
+
+// filterDeadSymbols removes symbols that recently returned 404 from the request list.
+func (e *StrategyEngine) filterDeadSymbols(symbols []string) []string {
+	e.deadSymbolsMutex.RLock()
+	defer e.deadSymbolsMutex.RUnlock()
+
+	if len(e.deadSymbols) == 0 {
+		return symbols
+	}
+
+	now := time.Now()
+	filtered := make([]string, 0, len(symbols))
+	for _, sym := range symbols {
+		if t, ok := e.deadSymbols[sym]; ok && now.Sub(t) < e.deadSymbolsTTL {
+			continue
+		}
+		filtered = append(filtered, sym)
+	}
+	return filtered
+}
+
+// markDeadSymbol records a symbol as recently not-found so we skip it for a while.
+func (e *StrategyEngine) markDeadSymbol(symbol string) {
+	e.deadSymbolsMutex.Lock()
+	defer e.deadSymbolsMutex.Unlock()
+	if e.deadSymbols == nil {
+		e.deadSymbols = make(map[string]time.Time)
+	}
+	e.deadSymbols[symbol] = time.Now()
+}
+
+// isNotFoundError detects 404 / "not found" errors from nofxos/claw402.
+func isNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "status 404") || strings.Contains(s, "not found")
 }
 
 // FetchOIRankingData fetches market-wide OI ranking data
@@ -857,6 +1088,238 @@ func (e *StrategyEngine) FetchPriceRankingData() *nofxos.PriceRankingData {
 
 	logger.Infof("✓ Price ranking data ready for %d durations", len(data.Durations))
 
+	return data
+}
+
+// FetchQuantDataBatchWithCycle wraps FetchQuantDataBatch with cycle-based caching.
+// cycleCount <= 0 falls back to the default (3); == 1 means no cache; >= 2 reuses
+// the previous result for cycleCount-1 cycles before re-fetching.
+func (e *StrategyEngine) FetchQuantDataBatchWithCycle(symbols []string, cycleCount int) map[string]*QuantData {
+	if cycleCount <= 0 {
+		cycleCount = 3
+	}
+	if cycleCount == 1 {
+		return e.FetchQuantDataBatch(symbols)
+	}
+
+	e.quantDataCycleMutex.Lock()
+	defer e.quantDataCycleMutex.Unlock()
+
+	e.quantDataCycleCounter++
+	if (e.quantDataCycleCounter-1)%cycleCount != 0 {
+		if len(e.cachedQuantData) > 0 {
+			logger.Infof("📋 QuantData cycle %d/%d: using cached %d coins", e.quantDataCycleCounter, cycleCount, len(e.cachedQuantData))
+			return e.cachedQuantData
+		}
+	}
+
+	data := e.FetchQuantDataBatch(symbols)
+	if len(data) == 0 {
+		if len(e.cachedQuantData) > 0 {
+			logger.Infof("⚠️ QuantData fetch empty, using cached %d coins", len(e.cachedQuantData))
+			return e.cachedQuantData
+		}
+		return data
+	}
+
+	e.cachedQuantData = data
+	logger.Infof("📋 QuantData cycle %d/%d: fetched and cached %d coins", e.quantDataCycleCounter, cycleCount, len(data))
+	return data
+}
+
+// FetchBinanceQuantDataBatch fetches free Binance quant data (OI, 24h change, long/short ratio) for a batch of symbols.
+func (e *StrategyEngine) FetchBinanceQuantDataBatch(symbols []string) map[string]*BinanceQuantData {
+	indicators := e.config.Indicators
+	if !indicators.EnableBinanceQuant {
+		return nil
+	}
+
+	result := make(map[string]*BinanceQuantData)
+	if len(symbols) == 0 {
+		return result
+	}
+
+	client := market.NewAPIClient()
+
+	// Pre-fetch all 24h tickers in one call to avoid per-symbol requests
+	var tickersMap map[string]market.Ticker24hr
+	if indicators.EnableBinanceQuantPrice {
+		if tickers, err := client.Get24hTickers(); err == nil {
+			tickersMap = make(map[string]market.Ticker24hr, len(tickers))
+			for _, t := range tickers {
+				tickersMap[t.Symbol] = t
+			}
+		} else {
+			logger.Warnf("⚠️ Failed to fetch Binance 24h tickers for quant data: %v", err)
+		}
+	}
+
+	for _, symbol := range symbols {
+		symbol = market.Normalize(symbol)
+		data := &BinanceQuantData{Symbol: symbol}
+		hasData := false
+
+		// 24h price change + volume
+		if indicators.EnableBinanceQuantPrice {
+			if t, ok := tickersMap[symbol]; ok {
+				if pct, err := strconv.ParseFloat(t.PriceChangePercent, 64); err == nil {
+					data.PriceChange24h = pct
+					hasData = true
+				}
+				if vol, err := strconv.ParseFloat(t.QuoteVolume, 64); err == nil {
+					data.QuoteVolume24h = vol
+				}
+			}
+		}
+
+		// Open Interest
+		if indicators.EnableBinanceQuantOI {
+			url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/openInterest?symbol=%s", symbol)
+			if resp, err := client.Client().Get(url); err == nil {
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				var oiRes struct {
+					OpenInterest string `json:"openInterest"`
+				}
+				if json.Unmarshal(body, &oiRes) == nil {
+					if oi, err := strconv.ParseFloat(oiRes.OpenInterest, 64); err == nil {
+						data.OpenInterest = oi
+						hasData = true
+					}
+				}
+			}
+		}
+
+		// Top traders long/short ratio (1h)
+		if indicators.EnableBinanceQuantLSR {
+			url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/topLongShortAccountRatio?symbol=%s&period=1h&limit=1", symbol)
+			if resp, err := client.Client().Get(url); err == nil {
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				var lsrRes []struct {
+					LongShortRatio string `json:"longShortRatio"`
+				}
+				if json.Unmarshal(body, &lsrRes) == nil && len(lsrRes) > 0 {
+					if ratio, err := strconv.ParseFloat(lsrRes[0].LongShortRatio, 64); err == nil {
+						data.LongShortRatio = ratio
+						hasData = true
+					}
+				}
+			}
+		}
+
+		if hasData {
+			result[symbol] = data
+		}
+	}
+
+	logger.Infof("📊 Fetched Binance free quant data for %d coins", len(result))
+	return result
+}
+
+
+// FetchOIRankingDataWithCycle wraps FetchOIRankingData with cycle-based caching.
+// Default cycleCount = 3.
+func (e *StrategyEngine) FetchOIRankingDataWithCycle(cycleCount int) *nofxos.OIRankingData {
+	if cycleCount <= 0 {
+		cycleCount = 3
+	}
+	if cycleCount == 1 {
+		return e.FetchOIRankingData()
+	}
+
+	e.oiRankingCycleMutex.Lock()
+	defer e.oiRankingCycleMutex.Unlock()
+
+	e.oiRankingCycleCounter++
+	if (e.oiRankingCycleCounter-1)%cycleCount != 0 {
+		if e.cachedOIRankingData != nil {
+			logger.Infof("📋 OIRanking cycle %d/%d: using cached data", e.oiRankingCycleCounter, cycleCount)
+			return e.cachedOIRankingData
+		}
+	}
+
+	data := e.FetchOIRankingData()
+	if data == nil {
+		if e.cachedOIRankingData != nil {
+			logger.Infof("⚠️ OIRanking fetch failed, using cached data")
+			return e.cachedOIRankingData
+		}
+		return nil
+	}
+
+	e.cachedOIRankingData = data
+	logger.Infof("📋 OIRanking cycle %d/%d: fetched and cached", e.oiRankingCycleCounter, cycleCount)
+	return data
+}
+
+// FetchNetFlowRankingDataWithCycle wraps FetchNetFlowRankingData with cycle-based caching.
+// Default cycleCount = 5 (most expensive endpoint, slowest data).
+func (e *StrategyEngine) FetchNetFlowRankingDataWithCycle(cycleCount int) *nofxos.NetFlowRankingData {
+	if cycleCount <= 0 {
+		cycleCount = 5
+	}
+	if cycleCount == 1 {
+		return e.FetchNetFlowRankingData()
+	}
+
+	e.netFlowRankingCycleMutex.Lock()
+	defer e.netFlowRankingCycleMutex.Unlock()
+
+	e.netFlowRankingCycleCounter++
+	if (e.netFlowRankingCycleCounter-1)%cycleCount != 0 {
+		if e.cachedNetFlowRankingData != nil {
+			logger.Infof("📋 NetFlowRanking cycle %d/%d: using cached data", e.netFlowRankingCycleCounter, cycleCount)
+			return e.cachedNetFlowRankingData
+		}
+	}
+
+	data := e.FetchNetFlowRankingData()
+	if data == nil {
+		if e.cachedNetFlowRankingData != nil {
+			logger.Infof("⚠️ NetFlowRanking fetch failed, using cached data")
+			return e.cachedNetFlowRankingData
+		}
+		return nil
+	}
+
+	e.cachedNetFlowRankingData = data
+	logger.Infof("📋 NetFlowRanking cycle %d/%d: fetched and cached", e.netFlowRankingCycleCounter, cycleCount)
+	return data
+}
+
+// FetchPriceRankingDataWithCycle wraps FetchPriceRankingData with cycle-based caching.
+// Default cycleCount = 2 (cheapest endpoint, faster-moving data).
+func (e *StrategyEngine) FetchPriceRankingDataWithCycle(cycleCount int) *nofxos.PriceRankingData {
+	if cycleCount <= 0 {
+		cycleCount = 2
+	}
+	if cycleCount == 1 {
+		return e.FetchPriceRankingData()
+	}
+
+	e.priceRankingCycleMutex.Lock()
+	defer e.priceRankingCycleMutex.Unlock()
+
+	e.priceRankingCycleCounter++
+	if (e.priceRankingCycleCounter-1)%cycleCount != 0 {
+		if e.cachedPriceRankingData != nil {
+			logger.Infof("📋 PriceRanking cycle %d/%d: using cached data", e.priceRankingCycleCounter, cycleCount)
+			return e.cachedPriceRankingData
+		}
+	}
+
+	data := e.FetchPriceRankingData()
+	if data == nil {
+		if e.cachedPriceRankingData != nil {
+			logger.Infof("⚠️ PriceRanking fetch failed, using cached data")
+			return e.cachedPriceRankingData
+		}
+		return nil
+	}
+
+	e.cachedPriceRankingData = data
+	logger.Infof("📋 PriceRanking cycle %d/%d: fetched and cached", e.priceRankingCycleCounter, cycleCount)
 	return data
 }
 

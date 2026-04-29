@@ -66,6 +66,17 @@ func (at *AutoTrader) runCycle() error {
 		return fmt.Errorf("failed to build trading context: %w", err)
 	}
 
+	// 4a. Resolve AI decision outcomes using current prices
+	if at.aiQualityTracker != nil {
+		prices := make(map[string]float64)
+		for sym, data := range ctx.MarketDataMap {
+			if data != nil {
+				prices[sym] = data.CurrentPrice
+			}
+		}
+		at.aiQualityTracker.resolveOutcomes(prices, 0)
+	}
+
 	// Save equity snapshot independently (decoupled from AI decision, used for drawing profit curve)
 	// NOTE: Must be called BEFORE candidate coins check to ensure equity is always recorded
 	at.saveEquitySnapshot(ctx)
@@ -94,7 +105,31 @@ func (at *AutoTrader) runCycle() error {
 	at.logInfof("📊 Account equity: %.2f USDT | Available: %.2f USDT | Positions: %d",
 		ctx.Account.TotalEquity, ctx.Account.AvailableBalance, ctx.Account.PositionCount)
 
-	// 5. Use strategy engine to call AI for decision
+	// 5. Enforce hard stop-loss rules (CODE ENFORCED, before AI decision)
+	if err := at.enforceHardStops(ctx); err != nil {
+		at.logWarnf("⚠️ Hard stop enforcement error: %v", err)
+	}
+
+	// 5b. Check circuit breaker (account-level drawdown protection)
+	at.checkCircuitBreaker(ctx)
+
+	// 5c. Check consecutive loss circuit (trade-level protection)
+	at.checkConsecutiveLosses()
+
+	// 5d. Enforce scale-out / ladder take-profit
+	at.enforceScaleOut(ctx)
+
+	// 6. Use strategy engine to call AI for decision
+	// Set A/B test variant before building prompt
+	abVariant := "a"
+	if at.config.StrategyConfig != nil && at.config.StrategyConfig.AIQuality.EnablePromptABTest {
+		abVariant = chooseABVariant(at.config.StrategyConfig.AIQuality.ABTestSplitRatio)
+		at.strategyEngine.SetABVariant(abVariant)
+		at.logInfof("🧪 Prompt A/B test: using variant %s", strings.ToUpper(abVariant))
+	} else {
+		at.strategyEngine.SetABVariant("")
+	}
+
 	at.logInfof("🤖 Requesting AI analysis and decision... [Strategy Engine]")
 	aiDecision, err := kernel.GetFullDecisionWithStrategy(ctx, at.mcpClient, at.strategyEngine, "balanced")
 
@@ -177,6 +212,20 @@ func (at *AutoTrader) runCycle() error {
 		at.safeModeReason = ""
 	}
 
+	// Record AI decisions for quality tracking
+	if at.aiQualityTracker != nil && aiDecision != nil {
+		for _, d := range aiDecision.Decisions {
+			if d.Action == "open_long" || d.Action == "open_short" {
+				var entryPrice float64
+				if data, ok := ctx.MarketDataMap[d.Symbol]; ok && data != nil {
+					entryPrice = data.CurrentPrice
+				}
+				at.aiQualityTracker.recordDecision(d.Symbol, d.Action, abVariant, entryPrice)
+			}
+		}
+		at.logQualityReport()
+	}
+
 	// // 5. Print system prompt
 	// logger.Infof("\n" + strings.Repeat("=", 70))
 	// logger.Infof("📋 System prompt [template: %s]", at.systemPromptTemplate)
@@ -236,6 +285,38 @@ func (at *AutoTrader) runCycle() error {
 		sortedDecisions = filtered
 		if len(sortedDecisions) == 0 {
 			at.logInfof("🛡️ Safe mode: all decisions were open positions, nothing to execute")
+		}
+	}
+
+	// Circuit breaker: filter out open positions during cooldown
+	if at.isCircuitBreakerActive() {
+		filtered := make([]kernel.Decision, 0)
+		for _, d := range sortedDecisions {
+			if d.Action == "open_long" || d.Action == "open_short" {
+				at.logWarnf("🔒 Circuit breaker: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		sortedDecisions = filtered
+		if len(sortedDecisions) == 0 {
+			at.logInfof("🔒 Circuit breaker: all decisions were open positions, nothing to execute")
+		}
+	}
+
+	// Consecutive loss circuit: filter out open positions during cooldown
+	if at.isConsecutiveLossCircuitActive() {
+		filtered := make([]kernel.Decision, 0)
+		for _, d := range sortedDecisions {
+			if d.Action == "open_long" || d.Action == "open_short" {
+				at.logWarnf("🔒 Consecutive loss circuit: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		sortedDecisions = filtered
+		if len(sortedDecisions) == 0 {
+			at.logInfof("🔒 Consecutive loss circuit: all decisions were open positions, nothing to execute")
 		}
 	}
 
@@ -413,6 +494,14 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			delete(at.positionFirstSeenTime, key)
 		}
 	}
+	// Clean up scale-out state for closed positions
+	at.scaleOutStateMutex.Lock()
+	for key := range at.scaleOutState {
+		if !currentPositionKeys[key] {
+			delete(at.scaleOutState, key)
+		}
+	}
+	at.scaleOutStateMutex.Unlock()
 
 	// 3. Use strategy engine to get candidate coins (must have strategy engine)
 	var candidateCoins []kernel.CandidateCoin
@@ -454,6 +543,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		CallCount:       at.callCount,
 		BTCETHLeverage:  btcEthLeverage,
 		AltcoinLeverage: altcoinLeverage,
+		ExchangeName:    at.exchange,
 		Account: kernel.AccountInfo{
 			TotalEquity:      totalEquity,
 			AvailableBalance: availableBalance,
@@ -543,14 +633,32 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 
 		logger.Infof("📊 [%s] Fetching quantitative data for %d symbols...", at.name, len(symbols))
-		ctx.QuantDataMap = at.strategyEngine.FetchQuantDataBatch(symbols)
+		ctx.QuantDataMap = at.strategyEngine.FetchQuantDataBatchWithCycle(symbols, strategyConfig.Indicators.QuantDataCycleCount)
 		logger.Infof("📊 [%s] Successfully fetched quantitative data for %d symbols", at.name, len(ctx.QuantDataMap))
+	}
+
+	// 8b. Get free Binance quant data (OI, 24h change, long/short ratio)
+	if strategyConfig.Indicators.EnableBinanceQuant {
+		symbolsToQuery := make(map[string]bool)
+		for _, coin := range candidateCoins {
+			symbolsToQuery[coin.Symbol] = true
+		}
+		for _, pos := range positionInfos {
+			symbolsToQuery[pos.Symbol] = true
+		}
+		symbols := make([]string, 0, len(symbolsToQuery))
+		for sym := range symbolsToQuery {
+			symbols = append(symbols, sym)
+		}
+		logger.Infof("📊 [%s] Fetching Binance free quant data for %d symbols...", at.name, len(symbols))
+		ctx.BinanceQuantDataMap = at.strategyEngine.FetchBinanceQuantDataBatch(symbols)
+		logger.Infof("📊 [%s] Successfully fetched Binance free quant data for %d symbols", at.name, len(ctx.BinanceQuantDataMap))
 	}
 
 	// 9. Get OI ranking data (market-wide position changes)
 	if strategyConfig.Indicators.EnableOIRanking {
 		logger.Infof("📊 [%s] Fetching OI ranking data...", at.name)
-		ctx.OIRankingData = at.strategyEngine.FetchOIRankingData()
+		ctx.OIRankingData = at.strategyEngine.FetchOIRankingDataWithCycle(strategyConfig.Indicators.OIRankingCycleCount)
 		if ctx.OIRankingData != nil {
 			logger.Infof("📊 [%s] OI ranking data ready: %d top, %d low positions",
 				at.name, len(ctx.OIRankingData.TopPositions), len(ctx.OIRankingData.LowPositions))
@@ -560,7 +668,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	// 10. Get NetFlow ranking data (market-wide fund flow)
 	if strategyConfig.Indicators.EnableNetFlowRanking {
 		logger.Infof("💰 [%s] Fetching NetFlow ranking data...", at.name)
-		ctx.NetFlowRankingData = at.strategyEngine.FetchNetFlowRankingData()
+		ctx.NetFlowRankingData = at.strategyEngine.FetchNetFlowRankingDataWithCycle(strategyConfig.Indicators.NetFlowRankingCycleCount)
 		if ctx.NetFlowRankingData != nil {
 			logger.Infof("💰 [%s] NetFlow ranking data ready: inst_in=%d, inst_out=%d",
 				at.name, len(ctx.NetFlowRankingData.InstitutionFutureTop), len(ctx.NetFlowRankingData.InstitutionFutureLow))
@@ -570,7 +678,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	// 11. Get Price ranking data (market-wide gainers/losers)
 	if strategyConfig.Indicators.EnablePriceRanking {
 		logger.Infof("📈 [%s] Fetching Price ranking data...", at.name)
-		ctx.PriceRankingData = at.strategyEngine.FetchPriceRankingData()
+		ctx.PriceRankingData = at.strategyEngine.FetchPriceRankingDataWithCycle(strategyConfig.Indicators.PriceRankingCycleCount)
 		if ctx.PriceRankingData != nil {
 			logger.Infof("📈 [%s] Price ranking data ready for %d durations",
 				at.name, len(ctx.PriceRankingData.Durations))

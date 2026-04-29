@@ -174,9 +174,35 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 	logger.Infof("📊 Strategy timeframes: %v, Primary: %s, Kline count: %d", timeframes, primaryTimeframe, klineCount)
 
+	useDirect := config.Indicators.EnableExchangeDirectKlines
+	useWS := config.Indicators.EnableWebSocketKlines
+	exchange := ctx.ExchangeName
+	if useDirect && exchange != "" {
+		logger.Infof("📡 Using exchange direct kline feed: %s", exchange)
+	}
+	if useWS {
+		logger.Infof("📡 Using WebSocket kline feed with REST fallback")
+		var wsPairs []struct{ Symbol, Interval string }
+		for _, tf := range timeframes {
+			for _, pos := range ctx.Positions {
+				wsPairs = append(wsPairs, struct{ Symbol, Interval string }{pos.Symbol, tf})
+			}
+			for _, coin := range ctx.CandidateCoins {
+				wsPairs = append(wsPairs, struct{ Symbol, Interval string }{coin.Symbol, tf})
+			}
+		}
+		market.GetWSKlineManager().BatchSubscribe(wsPairs)
+	}
+
 	// 1. First fetch data for position coins (must fetch)
 	for _, pos := range ctx.Positions {
-		data, err := market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
+		var data *market.Data
+		var err error
+		if useDirect && exchange != "" {
+			data, err = market.GetWithTimeframesDirect(pos.Symbol, timeframes, primaryTimeframe, klineCount, exchange)
+		} else {
+			data, err = market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
+		}
 		if err != nil {
 			logger.Infof("⚠️  Failed to fetch market data for position %s: %v", pos.Symbol, err)
 			continue
@@ -197,7 +223,13 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			continue
 		}
 
-		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
+		var data *market.Data
+		var err error
+		if useDirect && exchange != "" {
+			data, err = market.GetWithTimeframesDirect(coin.Symbol, timeframes, primaryTimeframe, klineCount, exchange)
+		} else {
+			data, err = market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
+		}
 		if err != nil {
 			logger.Infof("⚠️  Failed to fetch market data for %s: %v", coin.Symbol, err)
 			continue

@@ -137,6 +137,9 @@ type AutoTraderConfig struct {
 	// Competition visibility
 	ShowInCompetition bool // Whether to show in competition page
 
+	// Reverse operation: flip AI decision direction (open_long <-> open_short)
+	ReverseOperation bool
+
 	// Strategy configuration (use complete strategy config)
 	StrategyConfig *store.StrategyConfig // Strategy configuration (includes coin sources, indicators, risk control, prompts, etc.)
 }
@@ -177,6 +180,23 @@ type AutoTrader struct {
 	consecutiveAIFailures int                // Consecutive AI call failures
 	safeMode              bool               // Safe mode: no new positions, protect existing ones
 	safeModeReason        string             // Why safe mode was activated
+
+	// Circuit breaker: account-level drawdown protection
+	peakEquity             float64     // Highest account equity observed
+	peakEquityMutex        sync.RWMutex
+	circuitBreakerTriggered bool       // Whether circuit breaker is currently active
+	circuitBreakerUntil     time.Time  // Cooldown expiration time
+
+	// Consecutive loss circuit: trade-level protection
+	consecutiveLossCircuitActive bool     // Whether consecutive loss circuit is active
+	consecutiveLossCircuitUntil  time.Time // Cooldown expiration time
+
+	// Scale-out state: tracks which step has been executed per position
+	scaleOutState      map[string]int // symbol_side -> last executed step (0=none, 1=step1, 2=step2, 3=step3)
+	scaleOutStateMutex sync.RWMutex
+
+	// AI quality tracker: decision outcome scoring and prompt A/B testing
+	aiQualityTracker *aiQualityTracker
 }
 
 // NewAutoTrader creates an automatic trader
@@ -368,7 +388,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	strategyEngine := kernel.NewStrategyEngine(config.StrategyConfig, claw402Key)
 	logger.Infof("✓ [%s] Using strategy engine (strategy configuration loaded)", config.Name)
 
-	return &AutoTrader{
+	at := &AutoTrader{
 		id:                    config.ID,
 		name:                  config.Name,
 		aiModel:               config.AIModel,
@@ -393,7 +413,19 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		peakPnLCacheMutex:     sync.RWMutex{},
 		lastBalanceSyncTime:   time.Now(),
 		userID:                userID,
-	}, nil
+		peakEquity:            config.InitialBalance,
+		scaleOutState:         make(map[string]int),
+	}
+
+	// Initialize AI quality tracker if enabled in strategy
+	if config.StrategyConfig != nil {
+		qc := config.StrategyConfig.AIQuality
+		if qc.EnableQualityTracking {
+			at.aiQualityTracker = newAIQualityTracker(qc.EvaluationWindow, qc.WinRateThreshold)
+		}
+	}
+
+	return at, nil
 }
 
 // Run runs the automatic trading main loop

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, X, Database, TrendingUp, TrendingDown, List, Ban, Zap, Shuffle } from 'lucide-react'
+import { Plus, X, Database, TrendingUp, TrendingDown, List, Ban, Zap, Shuffle, BarChart3 } from 'lucide-react'
 import type { CoinSourceConfig } from '../../types'
 import { coinSource, ts } from '../../i18n/strategy-translations'
 import { NofxSelect } from '../ui/select'
@@ -25,6 +25,8 @@ export function CoinSourceEditor({
     { value: 'ai500', icon: Database, color: '#F0B90B' },
     { value: 'oi_top', icon: TrendingUp, color: '#0ECB81' },
     { value: 'oi_low', icon: TrendingDown, color: '#F6465D' },
+    { value: 'binance_top', icon: BarChart3, color: '#F0B90B' },
+    { value: 'mixed', icon: Shuffle, color: '#a855f7' },
   ] as const
 
   // Calculate mixed mode summary
@@ -43,6 +45,10 @@ export function CoinSourceEditor({
     if (config.use_oi_low) {
       sources.push(`${ts(coinSource.oiDecreaseShort, language)}(${config.oi_low_limit || 3})`)
       totalLimit += config.oi_low_limit || 3
+    }
+    if (config.use_binance_top) {
+      sources.push(`Binance Top(${config.binance_top_limit || 5})`)
+      totalLimit += config.binance_top_limit || 5
     }
     if ((config.static_coins || []).length > 0) {
       sources.push(`${ts(coinSource.custom, language)}(${config.static_coins?.length || 0})`)
@@ -322,20 +328,42 @@ export function CoinSourceEditor({
             </label>
 
             {config.use_ai500 && (
-              <div className="flex items-center gap-3 pl-8">
-                <span className="text-sm text-nofx-text-muted">
-                  {ts(coinSource.ai500Limit, language)}:
-                </span>
-                <NofxSelect
-                  value={config.ai500_limit || 3}
-                  onChange={(val) =>
-                    !disabled &&
-                    onChange({ ...config, ai500_limit: parseInt(val) || 3 })
-                  }
-                  disabled={disabled}
-                  options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
-                  className="px-3 py-1.5 rounded bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                />
+              <div className="space-y-2 pl-8">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-nofx-text-muted">
+                    {ts(coinSource.ai500Limit, language)}:
+                  </span>
+                  <NofxSelect
+                    value={config.ai500_limit || 3}
+                    onChange={(val) =>
+                      !disabled &&
+                      onChange({ ...config, ai500_limit: parseInt(val) || 3 })
+                    }
+                    disabled={disabled}
+                    options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                    className="px-3 py-1.5 rounded bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                  />
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-nofx-text-muted">
+                    {language === 'zh' ? '缓存周期' : 'Cache Cycle'}:
+                  </span>
+                  <NofxSelect
+                    value={config.ai500_cycle_count || 1}
+                    onChange={(val) =>
+                      !disabled &&
+                      onChange({ ...config, ai500_cycle_count: parseInt(val) || 1 })
+                    }
+                    disabled={disabled}
+                    options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                    className="px-3 py-1.5 rounded bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                  />
+                </div>
+                <p className="text-xs text-nofx-text-muted">
+                  {language === 'zh'
+                    ? '每N次循环调用一次AI500接口，1=每次都调用'
+                    : 'Call AI500 API every N cycles, 1=every cycle'}
+                </p>
               </div>
             )}
 
@@ -454,6 +482,68 @@ export function CoinSourceEditor({
         </div>
       )}
 
+      {/* Binance Top Options - only for binance_top mode */}
+      {config.source_type === 'binance_top' && (
+        <div
+          className="p-4 rounded-lg bg-nofx-gold/5 border border-nofx-gold/20"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-nofx-gold" />
+              <span className="text-sm font-medium text-nofx-text">
+                Binance Top {ts(coinSource.dataSourceConfig, language)}
+              </span>
+              <span
+                className="text-[9px] px-1.5 py-0.5 rounded font-medium bg-green-500/20 text-green-400 border border-green-500/30"
+              >
+                FREE
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.use_binance_top}
+                onChange={(e) =>
+                  !disabled && onChange({ ...config, use_binance_top: e.target.checked })
+                }
+                disabled={disabled}
+                className="w-5 h-5 rounded accent-nofx-gold"
+              />
+              <span className="text-nofx-text">
+                {language === 'zh' ? '使用币安24小时动量排行（免费API）' : 'Use Binance 24h Momentum Ranking (Free API)'}
+              </span>
+            </label>
+
+            {config.use_binance_top && (
+              <div className="flex items-center gap-3 pl-8">
+                <span className="text-sm text-nofx-text-muted">
+                  {language === 'zh' ? '币种数量' : 'Coin Limit'}:
+                </span>
+                <NofxSelect
+                  value={config.binance_top_limit || 5}
+                  onChange={(val) =>
+                    !disabled &&
+                    onChange({ ...config, binance_top_limit: parseInt(val) || 5 })
+                  }
+                  disabled={disabled}
+                  options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                  className="px-3 py-1.5 rounded bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                />
+              </div>
+            )}
+
+            <p className="text-xs pl-8 text-nofx-text-muted">
+              {language === 'zh'
+                ? '基于币安期货24h涨跌幅和成交量筛选高动量币种，零费用'
+                : 'Select high-momentum coins from Binance Futures 24h data, zero cost'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Mixed Mode - Unified Card Selector */}
       {config.source_type === 'mixed' && (
         <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
@@ -489,15 +579,27 @@ export function CoinSourceEditor({
                 <NofxOSBadge />
               </div>
               {config.use_ai500 && (
-                <div className="flex items-center gap-2 mt-2 pl-6">
-                  <span className="text-xs text-nofx-text-muted">Limit:</span>
-                  <NofxSelect
-                    value={config.ai500_limit || 3}
-                    onChange={(val) => !disabled && onChange({ ...config, ai500_limit: parseInt(val) || 3 })}
-                    disabled={disabled}
-                    options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
-                    className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                  />
+                <div className="space-y-2 mt-2 pl-6">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-nofx-text-muted">Limit:</span>
+                    <NofxSelect
+                      value={config.ai500_limit || 3}
+                      onChange={(val) => !disabled && onChange({ ...config, ai500_limit: parseInt(val) || 3 })}
+                      disabled={disabled}
+                      options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                      className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-nofx-text-muted">{language === 'zh' ? '缓存周期' : 'Cache Cycle'}:</span>
+                    <NofxSelect
+                      value={config.ai500_cycle_count || 1}
+                      onChange={(val) => !disabled && onChange({ ...config, ai500_cycle_count: parseInt(val) || 1 })}
+                      disabled={disabled}
+                      options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                      className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -574,6 +676,49 @@ export function CoinSourceEditor({
                   <NofxSelect
                     value={config.oi_low_limit || 3}
                     onChange={(val) => !disabled && onChange({ ...config, oi_low_limit: parseInt(val) || 3 })}
+                    disabled={disabled}
+                    options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                    className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Binance Top Card */}
+            <div
+              className={`p-3 rounded-lg border transition-all cursor-pointer ${
+                config.use_binance_top
+                  ? 'bg-nofx-gold/10 border-nofx-gold/50'
+                  : 'bg-nofx-bg border-nofx-border hover:border-nofx-gold/30'
+              }`}
+              onClick={() => !disabled && onChange({ ...config, use_binance_top: !config.use_binance_top })}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <input
+                  type="checkbox"
+                  checked={config.use_binance_top}
+                  onChange={(e) => !disabled && onChange({ ...config, use_binance_top: e.target.checked })}
+                  disabled={disabled}
+                  className="w-4 h-4 rounded accent-nofx-gold"
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <BarChart3 className="w-4 h-4 text-nofx-gold" />
+                <span className="text-sm font-medium text-nofx-text">
+                  Binance Top
+                </span>
+                <span className="text-[9px] px-1 py-0.5 rounded bg-green-500/20 text-green-400 border border-green-500/30">
+                  FREE
+                </span>
+              </div>
+              <p className="text-xs text-nofx-text-muted pl-6 mb-1">
+                {language === 'zh' ? '按24h动量+流动性排序' : 'By 24h momentum + liquidity'}
+              </p>
+              {config.use_binance_top && (
+                <div className="flex items-center gap-2 mt-2 pl-6">
+                  <span className="text-xs text-nofx-text-muted">Limit:</span>
+                  <NofxSelect
+                    value={config.binance_top_limit || 5}
+                    onChange={(val) => !disabled && onChange({ ...config, binance_top_limit: parseInt(val) || 5 })}
                     disabled={disabled}
                     options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
                     className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"

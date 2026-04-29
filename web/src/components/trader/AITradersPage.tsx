@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import { api } from '../../lib/api'
+import { configApi } from '../../lib/api/config'
 import type {
   TraderInfo,
   CreateTraderRequest,
   AIModel,
   Exchange,
+  ExchangeAccountState,
 } from '../../types'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { t } from '../../i18n/translations'
@@ -52,6 +54,11 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     Set<string>
   >(new Set())
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [exchangeAccountStates, setExchangeAccountStates] = useState<
+    Record<string, ExchangeAccountState>
+  >({})
+  const [isExchangeAccountStatesLoading, setIsExchangeAccountStatesLoading] =
+    useState(false)
 
   const loadConfigs = async () => {
     if (!user || !token) {
@@ -72,6 +79,19 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     setAllModels(modelConfigs)
     setAllExchanges(exchangeConfigs)
     setSupportedModels(models)
+
+    // Fetch exchange account states
+    setIsExchangeAccountStatesLoading(true)
+    try {
+      const accountStateRes = await configApi.getExchangeAccountState()
+      if (accountStateRes.states) {
+        setExchangeAccountStates(accountStateRes.states)
+      }
+    } catch (error) {
+      console.error('Failed to fetch exchange account states:', error)
+    } finally {
+      setIsExchangeAccountStatesLoading(false)
+    }
   }
 
   // Toggle wallet address visibility for a trader
@@ -269,6 +289,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         scan_interval_minutes: data.scan_interval_minutes,
         is_cross_margin: data.is_cross_margin,
         show_in_competition: data.show_in_competition,
+        reverse_operation: data.reverse_operation,
       }
 
       await api.updateTrader(editingTrader.trader_id, request)
@@ -707,6 +728,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         <ConfigStatusGrid
           configuredModels={configuredModels}
           configuredExchanges={configuredExchanges}
+          exchangeAccountStates={exchangeAccountStates}
+          isExchangeAccountStatesLoading={isExchangeAccountStatesLoading}
           visibleExchangeAddresses={visibleExchangeAddresses}
           copiedId={copiedId}
           language={language}

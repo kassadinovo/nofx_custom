@@ -99,6 +99,7 @@ export interface TraderInfo {
   is_running?: boolean
   startup_warning?: string
   show_in_competition?: boolean
+  reverse_operation?: boolean
   strategy_id?: string
   strategy_name?: string
   custom_prompt?: string
@@ -136,6 +137,7 @@ export interface TraderConfigData {
   strategy_name?: string  // 策略名称
   is_cross_margin: boolean
   show_in_competition: boolean  // 是否在竞技场显示
+  reverse_operation?: boolean
   scan_interval_minutes: number
   initial_balance: number
   is_running: boolean
@@ -248,4 +250,45 @@ export interface GridRiskInfo {
   // Breakout state
   breakout_level: string
   breakout_direction: string
+}
+
+// Backtest result types
+export interface BacktestTrade {
+  id: number
+  timestamp: string
+  symbol: string
+  action: string
+  side: string
+  price: number
+  quantity: number
+  leverage: number
+  pnl: number
+  fee: number
+  equity: number
+  reason: string
+}
+
+export interface EquityPoint {
+  timestamp: string
+  equity: number
+  balance: number
+}
+
+export interface BacktestResult {
+  config: Record<string, unknown>
+  start_time: string
+  end_time: string
+  initial_balance: number
+  final_balance: number
+  final_equity: number
+  total_return_pct: number
+  total_trades: number
+  winning_trades: number
+  losing_trades: number
+  win_rate: number
+  max_drawdown_pct: number
+  sharpe_ratio: number
+  equity_curve: EquityPoint[]
+  trades: BacktestTrade[]
+  trade_log_json: string[]
 }

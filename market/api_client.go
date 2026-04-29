@@ -19,6 +19,11 @@ type APIClient struct {
 	client *http.Client
 }
 
+// Client returns the underlying HTTP client.
+func (c *APIClient) Client() *http.Client {
+	return c.client
+}
+
 func NewAPIClient() *APIClient {
 	client := &http.Client{
 		Timeout: 30 * time.Second,
@@ -157,4 +162,26 @@ func (c *APIClient) GetCurrentPrice(symbol string) (float64, error) {
 	}
 
 	return price, nil
+}
+
+// Get24hTickers retrieves 24-hour ticker data for all symbols from Binance Futures
+func (c *APIClient) Get24hTickers() ([]Ticker24hr, error) {
+	url := fmt.Sprintf("%s/fapi/v1/ticker/24hr", baseURL)
+	resp, err := c.client.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	var tickers []Ticker24hr
+	if err := json.Unmarshal(body, &tickers); err != nil {
+		return nil, err
+	}
+
+	return tickers, nil
 }

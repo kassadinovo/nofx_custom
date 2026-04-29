@@ -153,6 +153,24 @@ func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, erro
 	return klines, nil
 }
 
+// getKlinesFromExchangeDirect fetches kline data directly from the exchange's public API.
+// Currently supports Binance direct feed; other exchanges fall back to CoinAnk.
+func getKlinesFromExchangeDirect(symbol, interval, exchange string, limit int) ([]Kline, error) {
+	switch strings.ToLower(exchange) {
+	case "binance":
+		client := NewAPIClient()
+		klines, err := client.GetKlines(symbol, interval, limit)
+		if err != nil {
+			return nil, fmt.Errorf("Binance direct kline API error: %w", err)
+		}
+		return klines, nil
+	default:
+		// Fallback to CoinAnk for unsupported exchanges
+		logger.Infof("⚠️ Direct klines not yet supported for %s, falling back to CoinAnk", exchange)
+		return getKlinesFromCoinAnk(symbol, interval, exchange, limit)
+	}
+}
+
 // calculateTimeframeSeries calculates series data for a single timeframe
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
 	if count <= 0 {

@@ -11,7 +11,21 @@ import (
 
 // executeDecisionWithRecord executes AI decision and records detailed information
 func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
-	switch decision.Action {
+	action := decision.Action
+	if at.config.ReverseOperation {
+		switch action {
+		case "open_long":
+			action = "open_short"
+		case "open_short":
+			action = "open_long"
+		case "close_long":
+			action = "close_short"
+		case "close_short":
+			action = "close_long"
+		}
+	}
+
+	switch action {
 	case "open_long":
 		return at.executeOpenLongWithRecord(decision, actionRecord)
 	case "open_short":
@@ -24,7 +38,7 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actio
 		// No execution needed, just record
 		return nil
 	default:
-		return fmt.Errorf("unknown action: %s", decision.Action)
+		return fmt.Errorf("unknown action: %s", action)
 	}
 }
 
@@ -134,13 +148,8 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 	posKey := decision.Symbol + "_long"
 	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
 
-	// Set stop loss and take profit
-	if err := at.trader.SetStopLoss(decision.Symbol, "LONG", quantity, decision.StopLoss); err != nil {
-		logger.Infof("  ⚠ Failed to set stop loss: %v", err)
-	}
-	if err := at.trader.SetTakeProfit(decision.Symbol, "LONG", quantity, decision.TakeProfit); err != nil {
-		logger.Infof("  ⚠ Failed to set take profit: %v", err)
-	}
+	// Set bracket orders (stop-loss + take-profit) if enabled
+	at.setBracketOrders(decision, "LONG", quantity, marketData.CurrentPrice)
 
 	return nil
 }
@@ -251,13 +260,8 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 	posKey := decision.Symbol + "_short"
 	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
 
-	// Set stop loss and take profit
-	if err := at.trader.SetStopLoss(decision.Symbol, "SHORT", quantity, decision.StopLoss); err != nil {
-		logger.Infof("  ⚠ Failed to set stop loss: %v", err)
-	}
-	if err := at.trader.SetTakeProfit(decision.Symbol, "SHORT", quantity, decision.TakeProfit); err != nil {
-		logger.Infof("  ⚠ Failed to set take profit: %v", err)
-	}
+	// Set bracket orders (stop-loss + take-profit) if enabled
+	at.setBracketOrders(decision, "SHORT", quantity, marketData.CurrentPrice)
 
 	return nil
 }
@@ -307,6 +311,9 @@ func (at *AutoTrader) executeCloseLongWithRecord(decision *kernel.Decision, acti
 		}
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
 	}
+
+	// Cancel bracket orders before closing to avoid orphaned orders
+	at.cancelBracketOrders(decision.Symbol)
 
 	// Close position
 	order, err := at.trader.CloseLong(decision.Symbol, 0) // 0 = close all
@@ -372,6 +379,9 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
 	}
 
+	// Cancel bracket orders before closing to avoid orphaned orders
+	at.cancelBracketOrders(decision.Symbol)
+
 	// Close position
 	order, err := at.trader.CloseShort(decision.Symbol, 0) // 0 = close all
 	if err != nil {
@@ -388,4 +398,57 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 
 	logger.Infof("  ✓ Position closed successfully")
 	return nil
+}
+
+// setBracketOrders places stop-loss and take-profit orders on the exchange when
+// bracket orders are enabled in the strategy config. Uses AI-provided values if
+// available, otherwise falls back to default percentages from config.
+func (at *AutoTrader) setBracketOrders(decision *kernel.Decision, positionSide string, quantity, entryPrice float64) {
+	rc := at.config.StrategyConfig.RiskControl
+	if !rc.EnableBracketOrders {
+		return
+	}
+
+	// Determine stop-loss price
+	stopLossPrice := decision.StopLoss
+	if stopLossPrice <= 0 && rc.DefaultStopLossPct > 0 {
+		if positionSide == "LONG" {
+			stopLossPrice = entryPrice * (1 - rc.DefaultStopLossPct)
+		} else {
+			stopLossPrice = entryPrice * (1 + rc.DefaultStopLossPct)
+		}
+	}
+
+	// Determine take-profit price
+	takeProfitPrice := decision.TakeProfit
+	if takeProfitPrice <= 0 && rc.DefaultTakeProfitPct > 0 {
+		if positionSide == "LONG" {
+			takeProfitPrice = entryPrice * (1 + rc.DefaultTakeProfitPct)
+		} else {
+			takeProfitPrice = entryPrice * (1 - rc.DefaultTakeProfitPct)
+		}
+	}
+
+	if stopLossPrice > 0 {
+		if err := at.trader.SetStopLoss(decision.Symbol, positionSide, quantity, stopLossPrice); err != nil {
+			logger.Infof("  ⚠ Failed to set stop loss: %v", err)
+		} else {
+			at.logInfof("🛡 Bracket SL set for %s %s @ %.4f", decision.Symbol, positionSide, stopLossPrice)
+		}
+	}
+
+	if takeProfitPrice > 0 {
+		if err := at.trader.SetTakeProfit(decision.Symbol, positionSide, quantity, takeProfitPrice); err != nil {
+			logger.Infof("  ⚠ Failed to set take profit: %v", err)
+		} else {
+			at.logInfof("🎯 Bracket TP set for %s %s @ %.4f", decision.Symbol, positionSide, takeProfitPrice)
+		}
+	}
+}
+
+// cancelBracketOrders cancels existing stop-loss and take-profit orders for a symbol.
+func (at *AutoTrader) cancelBracketOrders(symbol string) {
+	if err := at.trader.CancelStopOrders(symbol); err != nil {
+		logger.Infof("  ⚠ Failed to cancel bracket orders for %s: %v", symbol, err)
+	}
 }

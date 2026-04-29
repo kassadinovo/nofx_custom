@@ -25,6 +25,7 @@ import { DataPage } from '../pages/DataPage'
 import { AgentChatPage } from '../pages/AgentChatPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { StrategyMarketPage } from '../pages/StrategyMarketPage'
+import { BacktestPage } from '../pages/BacktestPage'
 import { StrategyStudioPage } from '../pages/StrategyStudioPage'
 import { TraderDashboardPage } from '../pages/TraderDashboardPage'
 import { useAuth } from '../contexts/AuthContext'
@@ -537,6 +538,18 @@ export function AppRoutes() {
             isAuthenticated ? (
               <AppChrome currentPage="strategy" animateContent>
                 <StrategyStudioPage />
+              </AppChrome>
+            ) : (
+              <LandingPage />
+            )
+          }
+        />
+        <Route
+          path={ROUTES.backtest}
+          element={
+            isAuthenticated ? (
+              <AppChrome currentPage="backtest" animateContent>
+                <BacktestPage />
               </AppChrome>
             ) : (
               <LandingPage />

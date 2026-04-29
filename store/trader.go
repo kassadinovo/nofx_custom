@@ -42,6 +42,7 @@ type Trader struct {
 	CustomPrompt         string `gorm:"column:custom_prompt;default:''" json:"custom_prompt,omitempty"`
 	OverrideBasePrompt   bool   `gorm:"column:override_base_prompt;default:false" json:"override_base_prompt,omitempty"`
 	SystemPromptTemplate string `gorm:"column:system_prompt_template;default:default" json:"system_prompt_template,omitempty"`
+	ReverseOperation     bool   `gorm:"column:reverse_operation;default:false" json:"reverse_operation,omitempty"`
 }
 
 // TableName returns the table name for Trader

@@ -24,6 +24,13 @@ var (
 	frCacheTTL     = 1 * time.Hour
 )
 
+// tryWSKlines attempts to read klines from the WebSocket cache.
+// If WS is not subscribed, cache is stale, or has insufficient data, it returns an error
+// so the caller can fall back to REST.
+func tryWSKlines(symbol, interval string, limit int) ([]Kline, error) {
+	return GetWSKlineManager().GetKlines(symbol, interval, limit, 0)
+}
+
 // Get retrieves market data for the specified token (uses Binance data by default)
 func Get(symbol string) (*Data, error) {
 	return GetWithExchange(symbol, "binance")
@@ -188,11 +195,14 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 				continue
 			}
 		} else {
-			// Use CoinAnk for regular crypto assets (default to Binance)
-			klines, err = getKlinesFromCoinAnk(symbol, tf, "binance", 200)
+			// Try WebSocket cache first, fallback to CoinAnk
+			klines, err = tryWSKlines(symbol, tf, 200)
 			if err != nil {
-				logger.Infof("⚠️ Failed to get %s %s K-line from CoinAnk: %v", symbol, tf, err)
-				continue
+				klines, err = getKlinesFromCoinAnk(symbol, tf, "binance", 200)
+				if err != nil {
+					logger.Infof("⚠️ Failed to get %s %s K-line from CoinAnk: %v", symbol, tf, err)
+					continue
+				}
 			}
 		}
 
@@ -239,6 +249,199 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	}
 
 	// Get Funding Rate
+	fundingRate, _ := getFundingRate(symbol)
+
+	return &Data{
+		Symbol:        symbol,
+		CurrentPrice:  currentPrice,
+		PriceChange1h: priceChange1h,
+		PriceChange4h: priceChange4h,
+		CurrentEMA20:  currentEMA20,
+		CurrentMACD:   currentMACD,
+		CurrentRSI7:   currentRSI7,
+		OpenInterest:  oiData,
+		FundingRate:   fundingRate,
+		TimeframeData: timeframeData,
+	}, nil
+}
+
+// GetWithExchangeDirect retrieves market data using the exchange's direct public API for klines.
+// Falls back to CoinAnk for exchanges that don't yet support direct kline fetching.
+func GetWithExchangeDirect(symbol, exchange string) (*Data, error) {
+	var klines3m, klines4h []Kline
+	var err error
+	symbol = Normalize(symbol)
+
+	isXyzAsset := IsXyzDexAsset(symbol)
+	useHyperliquidAPI := isXyzAsset || strings.ToLower(exchange) == "hyperliquid"
+
+	if useHyperliquidAPI {
+		klines3m, err = getKlinesFromHyperliquid(symbol, "5m", 100)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get 5-minute K-line from Hyperliquid: %v", err)
+		}
+	} else {
+		klines3m, err = getKlinesFromExchangeDirect(symbol, "3m", exchange, 100)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get 3-minute K-line from %s direct feed: %v", exchange, err)
+		}
+	}
+
+	if isStaleData(klines3m, symbol) {
+		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
+		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
+	}
+
+	if useHyperliquidAPI {
+		klines4h, err = getKlinesFromHyperliquid(symbol, "4h", 100)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get 4-hour K-line from Hyperliquid: %v", err)
+		}
+	} else {
+		klines4h, err = getKlinesFromExchangeDirect(symbol, "4h", exchange, 100)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get 4-hour K-line from %s direct feed: %v", exchange, err)
+		}
+	}
+
+	if len(klines3m) == 0 {
+		return nil, fmt.Errorf("3-minute K-line data is empty")
+	}
+	if len(klines4h) == 0 {
+		return nil, fmt.Errorf("4-hour K-line data is empty")
+	}
+
+	currentPrice := klines3m[len(klines3m)-1].Close
+	currentEMA20 := calculateEMA(klines3m, 20)
+	currentMACD := calculateMACD(klines3m)
+	currentRSI7 := calculateRSI(klines3m, 7)
+
+	priceChange1h := 0.0
+	if len(klines3m) >= 21 {
+		price1hAgo := klines3m[len(klines3m)-21].Close
+		if price1hAgo > 0 {
+			priceChange1h = ((currentPrice - price1hAgo) / price1hAgo) * 100
+		}
+	}
+
+	priceChange4h := 0.0
+	if len(klines4h) >= 2 {
+		price4hAgo := klines4h[len(klines4h)-2].Close
+		if price4hAgo > 0 {
+			priceChange4h = ((currentPrice - price4hAgo) / price4hAgo) * 100
+		}
+	}
+
+	oiData, err := getOpenInterestData(symbol)
+	if err != nil {
+		oiData = &OIData{Latest: 0, Average: 0}
+	}
+
+	fundingRate, _ := getFundingRate(symbol)
+
+	intradayData := calculateIntradaySeries(klines3m)
+	longerTermData := calculateLongerTermData(klines4h)
+
+	return &Data{
+		Symbol:            symbol,
+		CurrentPrice:      currentPrice,
+		PriceChange1h:     priceChange1h,
+		PriceChange4h:     priceChange4h,
+		CurrentEMA20:      currentEMA20,
+		CurrentMACD:       currentMACD,
+		CurrentRSI7:       currentRSI7,
+		OpenInterest:      oiData,
+		FundingRate:       fundingRate,
+		IntradaySeries:    intradayData,
+		LongerTermContext: longerTermData,
+	}, nil
+}
+
+// GetWithTimeframesDirect retrieves market data for specified multiple timeframes using
+// the exchange's direct public API. Falls back to CoinAnk for unsupported exchanges.
+func GetWithTimeframesDirect(symbol string, timeframes []string, primaryTimeframe string, count int, exchange string) (*Data, error) {
+	symbol = Normalize(symbol)
+
+	if len(timeframes) == 0 {
+		return nil, fmt.Errorf("at least one timeframe is required")
+	}
+	if primaryTimeframe == "" {
+		primaryTimeframe = timeframes[0]
+	}
+
+	hasPrimary := false
+	for _, tf := range timeframes {
+		if tf == primaryTimeframe {
+			hasPrimary = true
+			break
+		}
+	}
+	if !hasPrimary {
+		timeframes = append([]string{primaryTimeframe}, timeframes...)
+	}
+
+	timeframeData := make(map[string]*TimeframeSeriesData)
+	var primaryKlines []Kline
+
+	isXyzAsset := IsXyzDexAsset(symbol)
+
+	for _, tf := range timeframes {
+		var klines []Kline
+		var err error
+
+		if isXyzAsset {
+			klines, err = getKlinesFromHyperliquid(symbol, tf, 200)
+			if err != nil {
+				logger.Infof("⚠️ Failed to get %s %s K-line from Hyperliquid: %v", symbol, tf, err)
+				continue
+			}
+		} else {
+			// Try WebSocket cache first, fallback to exchange direct REST
+			klines, err = tryWSKlines(symbol, tf, 200)
+			if err != nil {
+				klines, err = getKlinesFromExchangeDirect(symbol, tf, exchange, 200)
+				if err != nil {
+					logger.Infof("⚠️ Failed to get %s %s K-line from %s direct feed: %v", symbol, tf, exchange, err)
+					continue
+				}
+			}
+		}
+
+		if len(klines) == 0 {
+			logger.Infof("⚠️ %s %s K-line data is empty", symbol, tf)
+			continue
+		}
+
+		if tf == primaryTimeframe {
+			primaryKlines = klines
+		}
+
+		seriesData := calculateTimeframeSeries(klines, tf, count)
+		timeframeData[tf] = seriesData
+	}
+
+	if len(primaryKlines) == 0 {
+		return nil, fmt.Errorf("Primary timeframe %s K-line data is empty", primaryTimeframe)
+	}
+
+	if isStaleData(primaryKlines, symbol) {
+		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
+		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
+	}
+
+	currentPrice := primaryKlines[len(primaryKlines)-1].Close
+	currentEMA20 := calculateEMA(primaryKlines, 20)
+	currentMACD := calculateMACD(primaryKlines)
+	currentRSI7 := calculateRSI(primaryKlines, 7)
+
+	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)
+	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240)
+
+	oiData, err := getOpenInterestData(symbol)
+	if err != nil {
+		oiData = &OIData{Latest: 0, Average: 0}
+	}
+
 	fundingRate, _ := getFundingRate(symbol)
 
 	return &Data{

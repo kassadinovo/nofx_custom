@@ -31,6 +31,9 @@ func (c *StrategyConfig) ClampLimits() {
 	if c.CoinSource.OILowLimit > MaxCandidateCoins {
 		c.CoinSource.OILowLimit = MaxCandidateCoins
 	}
+	if c.CoinSource.BinanceTopLimit > MaxCandidateCoins {
+		c.CoinSource.BinanceTopLimit = MaxCandidateCoins
+	}
 
 	// Clamp static coins
 	if len(c.CoinSource.StaticCoins) > MaxCandidateCoins {
@@ -103,6 +106,12 @@ type StrategyConfig struct {
 
 	// Grid trading configuration (only used when StrategyType == "grid_trading")
 	GridConfig *GridStrategyConfig `json:"grid_config,omitempty"`
+
+	// AI decision quality tracking and prompt A/B testing
+	AIQuality AIQualityConfig `json:"ai_quality,omitempty"`
+
+	// Alternative custom prompt for A/B testing (variant B)
+	CustomPromptVariantB string `json:"custom_prompt_variant_b,omitempty"`
 }
 
 // GridStrategyConfig grid trading specific configuration
@@ -151,9 +160,24 @@ type PromptSectionsConfig struct {
 	DecisionProcess string `json:"decision_process,omitempty"`
 }
 
+// AIQualityConfig AI decision quality tracking and prompt A/B testing configuration
+type AIQualityConfig struct {
+	// Enable tracking of AI decisions and their outcomes
+	EnableQualityTracking bool `json:"enable_quality_tracking"`
+	// Number of recent decisions in the sliding window (default 20)
+	EvaluationWindow int `json:"evaluation_window,omitempty"`
+	// Win rate threshold % below which to alert (default 40)
+	WinRateThreshold float64 `json:"win_rate_threshold,omitempty"`
+
+	// Enable prompt A/B testing
+	EnablePromptABTest bool `json:"enable_prompt_ab_test"`
+	// Split ratio for variant B (0-1, default 0.3 = 30% of decisions use variant B)
+	ABTestSplitRatio float64 `json:"ab_test_split_ratio,omitempty"`
+}
+
 // CoinSourceConfig coin source configuration
 type CoinSourceConfig struct {
-	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "mixed"
+	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "binance_top" | "mixed"
 	SourceType string `json:"source_type"`
 	// static coin list (used when source_type = "static")
 	StaticCoins []string `json:"static_coins,omitempty"`
@@ -177,6 +201,12 @@ type CoinSourceConfig struct {
 	UseHyperMain bool `json:"use_hyper_main"`
 	// Hyperliquid Main maximum count (default 20)
 	HyperMainLimit int `json:"hyper_main_limit,omitempty"`
+	// whether to use Binance Top (free Binance 24h ticker ranking by momentum + volume)
+	UseBinanceTop bool `json:"use_binance_top"`
+	// Binance Top maximum count (default 5)
+	BinanceTopLimit int `json:"binance_top_limit,omitempty"`
+	// AI500 cycle count: call NofxOS API every N cycles (default 1 = every cycle)
+	AI500CycleCount int `json:"ai500_cycle_count,omitempty"`
 	// Note: API URLs are now built automatically using NofxOSAPIKey from IndicatorConfig
 }
 
@@ -211,24 +241,41 @@ type IndicatorConfig struct {
 	NofxOSAPIKey string `json:"nofxos_api_key,omitempty"`
 
 	// quantitative data sources (capital flow, position changes, price changes)
-	EnableQuantData    bool `json:"enable_quant_data"`    // whether to enable quantitative data
-	EnableQuantOI      bool `json:"enable_quant_oi"`      // whether to show OI data
-	EnableQuantNetflow bool `json:"enable_quant_netflow"` // whether to show Netflow data
+	EnableQuantData     bool `json:"enable_quant_data"`                 // whether to enable quantitative data
+	EnableQuantOI       bool `json:"enable_quant_oi"`                   // whether to show OI data
+	EnableQuantNetflow  bool `json:"enable_quant_netflow"`              // whether to show Netflow data
+	QuantDataCycleCount int  `json:"quant_data_cycle_count,omitempty"` // call quant API every N cycles (0=use default 3, 1=every cycle, >=2=cache)
+
+	// ========== Binance Free Quant Data (alternative to NofxOS paid quant data) ==========
+	EnableBinanceQuant      bool `json:"enable_binance_quant"`                // whether to enable Binance free quantitative data
+	EnableBinanceQuantOI    bool `json:"enable_binance_quant_oi"`              // whether to show Binance OI data
+	EnableBinanceQuantPrice bool `json:"enable_binance_quant_price"`           // whether to show Binance 24h price change
+	EnableBinanceQuantLSR   bool `json:"enable_binance_quant_lsr"`             // whether to show Binance top traders long/short ratio
 
 	// OI ranking data (market-wide open interest increase/decrease rankings)
-	EnableOIRanking   bool   `json:"enable_oi_ranking"`             // whether to enable OI ranking data
-	OIRankingDuration string `json:"oi_ranking_duration,omitempty"` // duration: 1h, 4h, 24h
-	OIRankingLimit    int    `json:"oi_ranking_limit,omitempty"`    // number of entries (default 10)
+	EnableOIRanking     bool   `json:"enable_oi_ranking"`               // whether to enable OI ranking data
+	OIRankingDuration   string `json:"oi_ranking_duration,omitempty"`   // duration: 1h, 4h, 24h
+	OIRankingLimit      int    `json:"oi_ranking_limit,omitempty"`      // number of entries (default 10)
+	OIRankingCycleCount int    `json:"oi_ranking_cycle_count,omitempty"` // call OI ranking API every N cycles (0=use default 3)
 
 	// NetFlow ranking data (market-wide fund flow rankings - institution/personal)
-	EnableNetFlowRanking   bool   `json:"enable_netflow_ranking"`             // whether to enable NetFlow ranking data
-	NetFlowRankingDuration string `json:"netflow_ranking_duration,omitempty"` // duration: 1h, 4h, 24h
-	NetFlowRankingLimit    int    `json:"netflow_ranking_limit,omitempty"`    // number of entries (default 10)
+	EnableNetFlowRanking     bool   `json:"enable_netflow_ranking"`               // whether to enable NetFlow ranking data
+	NetFlowRankingDuration   string `json:"netflow_ranking_duration,omitempty"`   // duration: 1h, 4h, 24h
+	NetFlowRankingLimit      int    `json:"netflow_ranking_limit,omitempty"`      // number of entries (default 10)
+	NetFlowRankingCycleCount int    `json:"netflow_ranking_cycle_count,omitempty"` // call NetFlow ranking API every N cycles (0=use default 5)
 
 	// Price ranking data (market-wide gainers/losers)
-	EnablePriceRanking   bool   `json:"enable_price_ranking"`             // whether to enable price ranking data
-	PriceRankingDuration string `json:"price_ranking_duration,omitempty"` // durations: "1h" or "1h,4h,24h"
-	PriceRankingLimit    int    `json:"price_ranking_limit,omitempty"`    // number of entries per ranking (default 10)
+	EnablePriceRanking     bool   `json:"enable_price_ranking"`               // whether to enable price ranking data
+	PriceRankingDuration   string `json:"price_ranking_duration,omitempty"`   // durations: "1h" or "1h,4h,24h"
+	PriceRankingLimit      int    `json:"price_ranking_limit,omitempty"`      // number of entries per ranking (default 10)
+	PriceRankingCycleCount int    `json:"price_ranking_cycle_count,omitempty"` // call Price ranking API every N cycles (0=use default 2)
+
+	// Use exchange-native public API for K-line data instead of CoinAnk
+	EnableExchangeDirectKlines bool `json:"enable_exchange_direct_klines"` // fetch klines directly from exchange (Binance only for now)
+
+	// WebSocket K-line feed (Binance Futures) with automatic REST fallback
+	EnableWebSocketKlines        bool `json:"enable_websocket_klines"`                   // use WebSocket for real-time klines, fallback to REST on failure
+	WebSocketKlineTimeoutSeconds int  `json:"websocket_kline_timeout_seconds,omitempty"` // max staleness in seconds before REST fallback (0 = default 5)
 }
 
 // KlineConfig K-line configuration
@@ -282,6 +329,65 @@ type RiskControlConfig struct {
 	MinRiskRewardRatio float64 `json:"min_risk_reward_ratio"`
 	// Min AI confidence to open position (AI guided)
 	MinConfidence int `json:"min_confidence"`
+
+	// ========== Hard Stop-Loss (CODE ENFORCED, executed before AI decision) ==========
+	// Hard stop-loss percentage relative to entry price. e.g. 0.03 = 3% loss triggers market close.
+	// <= 0 means disabled.
+	HardStopLossPct float64 `json:"hard_stop_loss_pct,omitempty"`
+	// Trailing stop deviation percentage from peak unrealized PnL. e.g. 0.02 = close when
+	// profit retreats 2% from the highest point. <= 0 means disabled.
+	TrailingStopDeviationPct float64 `json:"trailing_stop_deviation_pct,omitempty"`
+	// Time stop: force close if position held longer than N hours without profit.
+	// <= 0 means disabled.
+	TimeStopHours float64 `json:"time_stop_hours,omitempty"`
+	// Daily loss limit: stop opening new positions if daily realized loss exceeds this
+	// percentage of equity. e.g. 0.05 = 5%. <= 0 means disabled.
+	DailyLossLimitPct float64 `json:"daily_loss_limit_pct,omitempty"`
+
+	// ========== Bracket Orders (Exchange-native SL/TP) ==========
+	// Enable automatic placement of stop-loss and take-profit orders on the exchange
+	// when opening a position. These are exchange-native orders that execute even if
+	// the bot is offline. <= 0 or false means disabled.
+	EnableBracketOrders bool `json:"enable_bracket_orders,omitempty"`
+	// Default stop-loss percentage relative to entry price. Used when AI does not
+	// provide a stop-loss value. e.g. 0.02 = 2%. <= 0 means no default.
+	DefaultStopLossPct float64 `json:"default_stop_loss_pct,omitempty"`
+	// Default take-profit percentage relative to entry price. Used when AI does not
+	// provide a take-profit value. e.g. 0.04 = 4%. <= 0 means no default.
+	DefaultTakeProfitPct float64 `json:"default_take_profit_pct,omitempty"`
+
+	// ========== Circuit Breaker (Account-level drawdown protection) ==========
+	// If account equity drops by more than this percentage from its historical peak,
+	// pause opening new positions for the cooldown period. e.g. 0.10 = 10% drawdown.
+	// <= 0 means disabled.
+	CircuitBreakerPct float64 `json:"circuit_breaker_pct,omitempty"`
+	// Cooldown period in minutes after circuit breaker triggers. During this time
+	// no new positions can be opened (existing positions remain). Default 60 minutes.
+	CircuitBreakerCooldownMinutes int `json:"circuit_breaker_cooldown_minutes,omitempty"`
+
+	// ========== Consecutive Loss Circuit (Trade-level protection) ==========
+	// Pause opening new positions after this many consecutive losing trades.
+	// 0 means disabled. Default 5.
+	ConsecutiveLossLimit int `json:"consecutive_loss_limit,omitempty"`
+	// Cooldown period in minutes after consecutive loss circuit triggers.
+	// Default 120 minutes.
+	ConsecutiveLossCooldownMinutes int `json:"consecutive_loss_cooldown_minutes,omitempty"`
+
+	// ========== Scale-Out / Ladder Take-Profit ==========
+	// Enable partial position closure at multiple profit levels.
+	EnableScaleOut bool `json:"enable_scale_out,omitempty"`
+	// Preset ladder strategy: "none", "conservative", "moderate", "aggressive".
+	// "none" disables scale-out even if EnableScaleOut is true.
+	ScaleOutPreset string `json:"scale_out_preset,omitempty"`
+	// Step 1: close this portion (0-1) when profit reaches this %.
+	ScaleOutStep1Pct float64 `json:"scale_out_step1_pct,omitempty"`
+	ScaleOutStep1Qty float64 `json:"scale_out_step1_qty,omitempty"`
+	// Step 2: close this portion (0-1) when profit reaches this %.
+	ScaleOutStep2Pct float64 `json:"scale_out_step2_pct,omitempty"`
+	ScaleOutStep2Qty float64 `json:"scale_out_step2_qty,omitempty"`
+	// Step 3: close this portion (0-1) when profit reaches this %.
+	ScaleOutStep3Pct float64 `json:"scale_out_step3_pct,omitempty"`
+	ScaleOutStep3Qty float64 `json:"scale_out_step3_qty,omitempty"`
 }
 
 // NewStrategyStore creates a new StrategyStore
@@ -310,13 +416,14 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 	config := StrategyConfig{
 		Language: normalizedLang,
 		CoinSource: CoinSourceConfig{
-			SourceType: "ai500",
-			UseAI500:   true,
-			AI500Limit: 3,
-			UseOITop:   false,
-			OITopLimit: 3,
-			UseOILow:   false,
-			OILowLimit: 3,
+			SourceType:      "ai500",
+			UseAI500:        true,
+			AI500Limit:      3,
+			AI500CycleCount: 1,
+			UseOITop:        false,
+			OITopLimit:      3,
+			UseOILow:        false,
+			OILowLimit:      3,
 		},
 		Indicators: IndicatorConfig{
 			Klines: KlineConfig{
@@ -343,21 +450,30 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			// NofxOS unified API key
 			NofxOSAPIKey: "cm_568c67eae410d912c54c",
 			// Quant data
-			EnableQuantData:    true,
-			EnableQuantOI:      true,
-			EnableQuantNetflow: true,
+			EnableQuantData:     true,
+			EnableQuantOI:       true,
+			EnableQuantNetflow:  true,
+			QuantDataCycleCount: 3,
 			// OI ranking data
-			EnableOIRanking:   true,
-			OIRankingDuration: "1h",
-			OIRankingLimit:    10,
+			EnableOIRanking:     true,
+			OIRankingDuration:   "1h",
+			OIRankingLimit:      10,
+			OIRankingCycleCount: 3,
 			// NetFlow ranking data
-			EnableNetFlowRanking:   true,
-			NetFlowRankingDuration: "1h",
-			NetFlowRankingLimit:    10,
+			EnableNetFlowRanking:     true,
+			NetFlowRankingDuration:   "1h",
+			NetFlowRankingLimit:      10,
+			NetFlowRankingCycleCount: 5,
 			// Price ranking data
-			EnablePriceRanking:   true,
-			PriceRankingDuration: "1h,4h,24h",
-			PriceRankingLimit:    10,
+			EnablePriceRanking:     true,
+			PriceRankingDuration:   "1h,4h,24h",
+			PriceRankingLimit:      10,
+			PriceRankingCycleCount: 2,
+			// Exchange direct klines (disabled by default - CoinAnk is more reliable for most users)
+			EnableExchangeDirectKlines: false,
+			// WebSocket klines (disabled by default)
+			EnableWebSocketKlines:        false,
+			WebSocketKlineTimeoutSeconds: 5,
 		},
 		RiskControl: RiskControlConfig{
 			MaxPositions:                 3,   // Max 3 coins simultaneously (CODE ENFORCED)
@@ -369,6 +485,28 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			MinPositionSize:              12,  // Min 12 USDT per position (CODE ENFORCED)
 			MinRiskRewardRatio:           3.0, // Min 3:1 profit/loss ratio (AI guided)
 			MinConfidence:                75,  // Min 75% confidence (AI guided)
+			// Circuit breaker defaults (disabled by default — user must opt in)
+			CircuitBreakerPct:             0,
+			CircuitBreakerCooldownMinutes: 60,
+			// Consecutive loss circuit (disabled by default)
+			ConsecutiveLossLimit:          0,
+			ConsecutiveLossCooldownMinutes: 120,
+			// Scale-out / ladder take-profit (disabled by default)
+			EnableScaleOut:   false,
+			ScaleOutPreset:   "none",
+			ScaleOutStep1Pct: 0.02,
+			ScaleOutStep1Qty: 0.30,
+			ScaleOutStep2Pct: 0.05,
+			ScaleOutStep2Qty: 0.50,
+			ScaleOutStep3Pct: 0,
+			ScaleOutStep3Qty: 0,
+		},
+		AIQuality: AIQualityConfig{
+			EnableQualityTracking: false,
+			EvaluationWindow:      20,
+			WinRateThreshold:      40,
+			EnablePromptABTest:    false,
+			ABTestSplitRatio:      0.3,
 		},
 	}
 
@@ -850,6 +988,8 @@ func (c *StrategyConfig) getEffectiveCoinCount() int {
 		count = c.CoinSource.OITopLimit
 	case "oi_low":
 		count = c.CoinSource.OILowLimit
+	case "binance_top":
+		count = c.CoinSource.BinanceTopLimit
 	case "mixed":
 		if c.CoinSource.UseAI500 {
 			count += c.CoinSource.AI500Limit
@@ -859,6 +999,9 @@ func (c *StrategyConfig) getEffectiveCoinCount() int {
 		}
 		if c.CoinSource.UseOILow {
 			count += c.CoinSource.OILowLimit
+		}
+		if c.CoinSource.UseBinanceTop {
+			count += c.CoinSource.BinanceTopLimit
 		}
 	default:
 		count = c.CoinSource.AI500Limit

@@ -9,97 +9,319 @@
 export const coinSource = {
   sourceType: { zh: '数据来源类型', en: 'Source Type', es: 'Tipo de Fuente' },
   static: { zh: '静态列表', en: 'Static List', es: 'Lista Estática' },
-  ai500: { zh: 'AI500 数据源', en: 'AI500 Data Provider', es: 'Proveedor AI500' },
+  ai500: {
+    zh: 'AI500 数据源',
+    en: 'AI500 Data Provider',
+    es: 'Proveedor AI500',
+  },
   oi_top: { zh: 'OI 持仓增加', en: 'OI Increase', es: 'Aumento OI' },
   oi_low: { zh: 'OI 持仓减少', en: 'OI Decrease', es: 'Disminución OI' },
   mixed: { zh: '混合模式', en: 'Mixed Mode', es: 'Modo Mixto' },
-  staticCoins: { zh: '自定义币种', en: 'Custom Coins', es: 'Monedas Personalizadas' },
+  binance_top: {
+    zh: '币安动量榜',
+    en: 'Binance Momentum',
+    es: 'Momentum Binance',
+  },
+  binance_topDesc: {
+    zh: '币安24h免费数据，按动量+流动性排序',
+    en: 'Binance 24h free data, ranked by momentum + liquidity',
+    es: 'Datos 24h gratis de Binance, ordenado por momentum',
+  },
+  staticCoins: {
+    zh: '自定义币种',
+    en: 'Custom Coins',
+    es: 'Monedas Personalizadas',
+  },
   addCoin: { zh: '添加币种', en: 'Add Coin', es: 'Agregar Moneda' },
-  useAI500: { zh: '启用 AI500 数据源', en: 'Enable AI500 Data Provider', es: 'Habilitar AI500' },
+  useAI500: {
+    zh: '启用 AI500 数据源',
+    en: 'Enable AI500 Data Provider',
+    es: 'Habilitar AI500',
+  },
   ai500Limit: { zh: '数量上限', en: 'Limit', es: 'Límite' },
-  useOITop: { zh: '启用 OI 持仓增加榜', en: 'Enable OI Increase', es: 'Habilitar Aumento OI' },
+  useOITop: {
+    zh: '启用 OI 持仓增加榜',
+    en: 'Enable OI Increase',
+    es: 'Habilitar Aumento OI',
+  },
   oiTopLimit: { zh: '数量上限', en: 'Limit', es: 'Límite' },
-  useOILow: { zh: '启用 OI 持仓减少榜', en: 'Enable OI Decrease', es: 'Habilitar Disminución OI' },
+  useOILow: {
+    zh: '启用 OI 持仓减少榜',
+    en: 'Enable OI Decrease',
+    es: 'Habilitar Disminución OI',
+  },
   oiLowLimit: { zh: '数量上限', en: 'Limit', es: 'Límite' },
-  staticDesc: { zh: '手动指定交易币种列表', en: 'Manually specify trading coins', es: 'Especificar monedas manualmente' },
-  mixedConfig: { zh: '组合数据源配置', en: 'Combined Sources Configuration', es: 'Configuración Combinada' },
-  mixedSummary: { zh: '已选组合', en: 'Selected Sources', es: 'Fuentes Seleccionadas' },
+  staticDesc: {
+    zh: '手动指定交易币种列表',
+    en: 'Manually specify trading coins',
+    es: 'Especificar monedas manualmente',
+  },
+  mixedConfig: {
+    zh: '组合数据源配置',
+    en: 'Combined Sources Configuration',
+    es: 'Configuración Combinada',
+  },
+  mixedSummary: {
+    zh: '已选组合',
+    en: 'Selected Sources',
+    es: 'Fuentes Seleccionadas',
+  },
   maxCoins: { zh: '最多', en: 'Up to', es: 'Hasta' },
   coins: { zh: '个币种', en: 'coins', es: 'monedas' },
-  dataSourceConfig: { zh: '数据源配置', en: 'Data Source Configuration', es: 'Configuración de Fuente' },
-  excludedCoins: { zh: '排除币种', en: 'Excluded Coins', es: 'Monedas Excluidas' },
-  excludedCoinsDesc: { zh: '这些币种将从所有数据源中排除，不会被交易', en: 'These coins will be excluded from all sources and will not be traded', es: 'Estas monedas serán excluidas de todas las fuentes' },
-  addExcludedCoin: { zh: '添加排除', en: 'Add Excluded', es: 'Agregar Excluida' },
-  nofxosNote: { zh: '使用 NofxOS API Key（在指标配置中设置）', en: 'Uses NofxOS API Key (set in Indicators config)', es: 'Usa API Key de NofxOS' },
-  ai500Desc: { zh: '使用 AI500 智能筛选的热门币种', en: 'Use AI500 smart-filtered popular coins', es: 'Monedas filtradas por AI500' },
-  oi_topDesc: { zh: '持仓增加榜，适合做多', en: 'OI increase ranking, for long', es: 'Ranking OI creciente, para largo' },
-  oi_lowDesc: { zh: '持仓减少榜，适合做空', en: 'OI decrease ranking, for short', es: 'Ranking OI decreciente, para corto' },
-  mixedDesc: { zh: '组合多种数据源', en: 'Combine multiple sources', es: 'Combinar fuentes múltiples' },
+  dataSourceConfig: {
+    zh: '数据源配置',
+    en: 'Data Source Configuration',
+    es: 'Configuración de Fuente',
+  },
+  excludedCoins: {
+    zh: '排除币种',
+    en: 'Excluded Coins',
+    es: 'Monedas Excluidas',
+  },
+  excludedCoinsDesc: {
+    zh: '这些币种将从所有数据源中排除，不会被交易',
+    en: 'These coins will be excluded from all sources and will not be traded',
+    es: 'Estas monedas serán excluidas de todas las fuentes',
+  },
+  addExcludedCoin: {
+    zh: '添加排除',
+    en: 'Add Excluded',
+    es: 'Agregar Excluida',
+  },
+  nofxosNote: {
+    zh: '使用 NofxOS API Key（在指标配置中设置）',
+    en: 'Uses NofxOS API Key (set in Indicators config)',
+    es: 'Usa API Key de NofxOS',
+  },
+  ai500Desc: {
+    zh: '使用 AI500 智能筛选的热门币种',
+    en: 'Use AI500 smart-filtered popular coins',
+    es: 'Monedas filtradas por AI500',
+  },
+  oi_topDesc: {
+    zh: '持仓增加榜，适合做多',
+    en: 'OI increase ranking, for long',
+    es: 'Ranking OI creciente, para largo',
+  },
+  oi_lowDesc: {
+    zh: '持仓减少榜，适合做空',
+    en: 'OI decrease ranking, for short',
+    es: 'Ranking OI decreciente, para corto',
+  },
+  mixedDesc: {
+    zh: '组合多种数据源',
+    en: 'Combine multiple sources',
+    es: 'Combinar fuentes múltiples',
+  },
   oiIncreaseShort: { zh: 'OI增', en: 'OI↑', es: 'OI↑' },
   oiDecreaseShort: { zh: 'OI减', en: 'OI↓', es: 'OI↓' },
   custom: { zh: '自定义', en: 'Custom', es: 'Personalizado' },
   excludedNone: { zh: '无', en: 'None', es: 'Ninguno' },
   oiIncreaseTitle: { zh: 'OI 持仓增加榜', en: 'OI Increase', es: 'OI Aumento' },
-  oiDecreaseTitle: { zh: 'OI 持仓减少榜', en: 'OI Decrease', es: 'OI Disminución' },
+  oiDecreaseTitle: {
+    zh: 'OI 持仓减少榜',
+    en: 'OI Decrease',
+    es: 'OI Disminución',
+  },
   oiIncreaseLabel: { zh: 'OI 增加', en: 'OI Increase', es: 'OI Aumento' },
   forLong: { zh: '适合做多', en: 'For long', es: 'Para largo' },
   oiDecreaseLabel: { zh: 'OI 减少', en: 'OI Decrease', es: 'OI Disminución' },
   forShort: { zh: '适合做空', en: 'For short', es: 'Para corto' },
-};
+}
 
 // ============================================================================
 // GRID CONFIG TRANSLATIONS (60+ keys)
 // ============================================================================
 export const gridConfig = {
-  tradingPair: { zh: '交易设置', en: 'Trading Setup', es: 'Configuración de Trading' },
-  gridParameters: { zh: '网格参数', en: 'Grid Parameters', es: 'Parámetros de Grid' },
+  tradingPair: {
+    zh: '交易设置',
+    en: 'Trading Setup',
+    es: 'Configuración de Trading',
+  },
+  gridParameters: {
+    zh: '网格参数',
+    en: 'Grid Parameters',
+    es: 'Parámetros de Grid',
+  },
   priceBounds: { zh: '价格边界', en: 'Price Bounds', es: 'Límites de Precio' },
   riskControl: { zh: '风险控制', en: 'Risk Control', es: 'Control de Riesgo' },
   symbol: { zh: '交易对', en: 'Trading Pair', es: 'Par de Trading' },
-  symbolDesc: { zh: '选择要进行网格交易的交易对', en: 'Select trading pair for grid trading', es: 'Seleccionar par para grid trading' },
-  totalInvestment: { zh: '投资金额 (USDT)', en: 'Investment (USDT)', es: 'Inversión (USDT)' },
-  totalInvestmentDesc: { zh: '网格策略的总投资金额', en: 'Total investment for grid strategy', es: 'Inversión total' },
+  symbolDesc: {
+    zh: '选择要进行网格交易的交易对',
+    en: 'Select trading pair for grid trading',
+    es: 'Seleccionar par para grid trading',
+  },
+  totalInvestment: {
+    zh: '投资金额 (USDT)',
+    en: 'Investment (USDT)',
+    es: 'Inversión (USDT)',
+  },
+  totalInvestmentDesc: {
+    zh: '网格策略的总投资金额',
+    en: 'Total investment for grid strategy',
+    es: 'Inversión total',
+  },
   leverage: { zh: '杠杆倍数', en: 'Leverage', es: 'Apalancamiento' },
-  leverageDesc: { zh: '交易使用的杠杆倍数 (1-5)', en: 'Leverage for trading (1-5)', es: 'Apalancamiento (1-5)' },
+  leverageDesc: {
+    zh: '交易使用的杠杆倍数 (1-5)',
+    en: 'Leverage for trading (1-5)',
+    es: 'Apalancamiento (1-5)',
+  },
   gridCount: { zh: '网格数量', en: 'Grid Count', es: 'Cantidad de Grids' },
-  gridCountDesc: { zh: '网格层级数量 (5-50)', en: 'Number of grid levels (5-50)', es: 'Niveles (5-50)' },
+  gridCountDesc: {
+    zh: '网格层级数量 (5-50)',
+    en: 'Number of grid levels (5-50)',
+    es: 'Niveles (5-50)',
+  },
   distribution: { zh: '资金分配方式', en: 'Distribution', es: 'Distribución' },
-  distributionDesc: { zh: '网格层级的资金分配方式', en: 'Fund allocation across grid levels', es: 'Asignación de fondos' },
+  distributionDesc: {
+    zh: '网格层级的资金分配方式',
+    en: 'Fund allocation across grid levels',
+    es: 'Asignación de fondos',
+  },
   uniform: { zh: '均匀分配', en: 'Uniform', es: 'Uniforme' },
-  gaussian: { zh: '高斯分配 (推荐)', en: 'Gaussian (Recommended)', es: 'Gaussiana (Recomendado)' },
+  gaussian: {
+    zh: '高斯分配 (推荐)',
+    en: 'Gaussian (Recommended)',
+    es: 'Gaussiana (Recomendado)',
+  },
   pyramid: { zh: '金字塔分配', en: 'Pyramid', es: 'Pirámide' },
-  useAtrBounds: { zh: '自动计算边界 (ATR)', en: 'Auto-calculate Bounds (ATR)', es: 'Calcular Límites (ATR)' },
-  useAtrBoundsDesc: { zh: '基于 ATR 自动计算网格上下边界', en: 'Auto-calculate bounds based on ATR', es: 'Calcular límites automáticamente' },
-  atrMultiplier: { zh: 'ATR 倍数', en: 'ATR Multiplier', es: 'Multiplicador ATR' },
-  atrMultiplierDesc: { zh: '边界距离当前价格的 ATR 倍数', en: 'ATR multiplier for bounds distance', es: 'Distancia en ATR' },
+  useAtrBounds: {
+    zh: '自动计算边界 (ATR)',
+    en: 'Auto-calculate Bounds (ATR)',
+    es: 'Calcular Límites (ATR)',
+  },
+  useAtrBoundsDesc: {
+    zh: '基于 ATR 自动计算网格上下边界',
+    en: 'Auto-calculate bounds based on ATR',
+    es: 'Calcular límites automáticamente',
+  },
+  atrMultiplier: {
+    zh: 'ATR 倍数',
+    en: 'ATR Multiplier',
+    es: 'Multiplicador ATR',
+  },
+  atrMultiplierDesc: {
+    zh: '边界距离当前价格的 ATR 倍数',
+    en: 'ATR multiplier for bounds distance',
+    es: 'Distancia en ATR',
+  },
   upperPrice: { zh: '上边界价格', en: 'Upper Price', es: 'Precio Superior' },
-  upperPriceDesc: { zh: '网格上边界价格 (0=自动计算)', en: 'Grid upper bound (0=auto)', es: 'Límite superior (0=auto)' },
+  upperPriceDesc: {
+    zh: '网格上边界价格 (0=自动计算)',
+    en: 'Grid upper bound (0=auto)',
+    es: 'Límite superior (0=auto)',
+  },
   lowerPrice: { zh: '下边界价格', en: 'Lower Price', es: 'Precio Inferior' },
-  lowerPriceDesc: { zh: '网格下边界价格 (0=自动计算)', en: 'Grid lower bound (0=auto)', es: 'Límite inferior (0=auto)' },
-  maxDrawdown: { zh: '最大回撤 (%)', en: 'Max Drawdown (%)', es: 'Máximo Drawdown (%)' },
-  maxDrawdownDesc: { zh: '触发紧急退出的最大回撤百分比', en: 'Max drawdown before emergency exit', es: 'Drawdown máximo' },
+  lowerPriceDesc: {
+    zh: '网格下边界价格 (0=自动计算)',
+    en: 'Grid lower bound (0=auto)',
+    es: 'Límite inferior (0=auto)',
+  },
+  maxDrawdown: {
+    zh: '最大回撤 (%)',
+    en: 'Max Drawdown (%)',
+    es: 'Máximo Drawdown (%)',
+  },
+  maxDrawdownDesc: {
+    zh: '触发紧急退出的最大回撤百分比',
+    en: 'Max drawdown before emergency exit',
+    es: 'Drawdown máximo',
+  },
   stopLoss: { zh: '止损 (%)', en: 'Stop Loss (%)', es: 'Stop Loss (%)' },
-  stopLossDesc: { zh: '单仓位止损百分比', en: 'Stop loss per position', es: 'Stop loss por posición' },
-  dailyLossLimit: { zh: '日损失限制 (%)', en: 'Daily Loss Limit (%)', es: 'Límite Diario (%)' },
-  dailyLossLimitDesc: { zh: '每日最大亏损百分比', en: 'Maximum daily loss percentage', es: 'Pérdida diaria máxima' },
-  useMakerOnly: { zh: '仅使用 Maker 订单', en: 'Maker Only Orders', es: 'Solo Maker' },
-  useMakerOnlyDesc: { zh: '使用限价单以降低手续费', en: 'Use limit orders for lower fees', es: 'Órdenes límite para menos fees' },
-  directionAdjust: { zh: '方向自动调整', en: 'Direction Auto-Adjust', es: 'Ajuste Automático de Dirección' },
-  enableDirectionAdjust: { zh: '启用方向调整', en: 'Enable Direction Adjust', es: 'Habilitar Ajuste' },
-  enableDirectionAdjustDesc: { zh: '根据箱体突破自动调整网格方向', en: 'Auto-adjust grid direction based on box breakouts', es: 'Ajustar según breaks' },
-  directionBiasRatio: { zh: '偏向强度', en: 'Bias Strength', es: 'Intensidad de Sesgo' },
-  directionBiasRatioDesc: { zh: '偏多/偏空模式的强度', en: 'Strength for long_bias/short_bias modes', es: 'Fuerza del sesgo' },
-  directionBiasExplain: { zh: '偏多模式：X%买 + (100-X)%卖 | 偏空模式：(100-X)%买 + X%卖', en: 'Long bias: X% buy + (100-X)% sell | Short bias: (100-X)% buy + X% sell', es: 'Sesgo largo: X% compra | Sesgo corto: X% venta' },
-  directionExplain: { zh: '短期箱体突破 → 偏向，中期箱体突破 → 全仓，价格回归 → 逐步恢复中性', en: 'Short box breakout → bias, Mid box breakout → full, Price return → gradually recover to neutral', es: 'Break corto → sesgo, Break medio → full' },
-  directionModes: { zh: '方向模式说明', en: 'Direction Modes', es: 'Descripción de Modos' },
-  modeNeutral: { zh: '中性：50%买 + 50%卖（默认）', en: 'Neutral: 50% buy + 50% sell (default)', es: 'Neutral: 50% compra + 50% venta' },
-  modeLongBias: { zh: '偏多：X%买 + (100-X)%卖', en: 'Long Bias: X% buy + (100-X)% sell', es: 'Sesgo Largo: X% compra' },
-  modeLong: { zh: '全多：100%买 + 0%卖', en: 'Long: 100% buy + 0% sell', es: 'Largo: 100% compra' },
-  modeShortBias: { zh: '偏空：(100-X)%买 + X%卖', en: 'Short Bias: (100-X)% buy + X% sell', es: 'Sesgo Corto: X% venta' },
-  modeShort: { zh: '全空：0%买 + 100%卖', en: 'Short: 0% buy + 100% sell', es: 'Corto: 100% venta' },
+  stopLossDesc: {
+    zh: '单仓位止损百分比',
+    en: 'Stop loss per position',
+    es: 'Stop loss por posición',
+  },
+  dailyLossLimit: {
+    zh: '日损失限制 (%)',
+    en: 'Daily Loss Limit (%)',
+    es: 'Límite Diario (%)',
+  },
+  dailyLossLimitDesc: {
+    zh: '每日最大亏损百分比',
+    en: 'Maximum daily loss percentage',
+    es: 'Pérdida diaria máxima',
+  },
+  useMakerOnly: {
+    zh: '仅使用 Maker 订单',
+    en: 'Maker Only Orders',
+    es: 'Solo Maker',
+  },
+  useMakerOnlyDesc: {
+    zh: '使用限价单以降低手续费',
+    en: 'Use limit orders for lower fees',
+    es: 'Órdenes límite para menos fees',
+  },
+  directionAdjust: {
+    zh: '方向自动调整',
+    en: 'Direction Auto-Adjust',
+    es: 'Ajuste Automático de Dirección',
+  },
+  enableDirectionAdjust: {
+    zh: '启用方向调整',
+    en: 'Enable Direction Adjust',
+    es: 'Habilitar Ajuste',
+  },
+  enableDirectionAdjustDesc: {
+    zh: '根据箱体突破自动调整网格方向',
+    en: 'Auto-adjust grid direction based on box breakouts',
+    es: 'Ajustar según breaks',
+  },
+  directionBiasRatio: {
+    zh: '偏向强度',
+    en: 'Bias Strength',
+    es: 'Intensidad de Sesgo',
+  },
+  directionBiasRatioDesc: {
+    zh: '偏多/偏空模式的强度',
+    en: 'Strength for long_bias/short_bias modes',
+    es: 'Fuerza del sesgo',
+  },
+  directionBiasExplain: {
+    zh: '偏多模式：X%买 + (100-X)%卖 | 偏空模式：(100-X)%买 + X%卖',
+    en: 'Long bias: X% buy + (100-X)% sell | Short bias: (100-X)% buy + X% sell',
+    es: 'Sesgo largo: X% compra | Sesgo corto: X% venta',
+  },
+  directionExplain: {
+    zh: '短期箱体突破 → 偏向，中期箱体突破 → 全仓，价格回归 → 逐步恢复中性',
+    en: 'Short box breakout → bias, Mid box breakout → full, Price return → gradually recover to neutral',
+    es: 'Break corto → sesgo, Break medio → full',
+  },
+  directionModes: {
+    zh: '方向模式说明',
+    en: 'Direction Modes',
+    es: 'Descripción de Modos',
+  },
+  modeNeutral: {
+    zh: '中性：50%买 + 50%卖（默认）',
+    en: 'Neutral: 50% buy + 50% sell (default)',
+    es: 'Neutral: 50% compra + 50% venta',
+  },
+  modeLongBias: {
+    zh: '偏多：X%买 + (100-X)%卖',
+    en: 'Long Bias: X% buy + (100-X)% sell',
+    es: 'Sesgo Largo: X% compra',
+  },
+  modeLong: {
+    zh: '全多：100%买 + 0%卖',
+    en: 'Long: 100% buy + 0% sell',
+    es: 'Largo: 100% compra',
+  },
+  modeShortBias: {
+    zh: '偏空：(100-X)%买 + X%卖',
+    en: 'Short Bias: (100-X)% buy + X% sell',
+    es: 'Sesgo Corto: X% venta',
+  },
+  modeShort: {
+    zh: '全空：0%买 + 100%卖',
+    en: 'Short: 0% buy + 100% sell',
+    es: 'Corto: 100% venta',
+  },
   buy: { zh: '买', en: 'buy', es: 'compra' },
   sell: { zh: '卖', en: 'sell', es: 'venta' },
-};
+}
 
 // ============================================================================
 // GRID RISK TRANSLATIONS (50 keys)
@@ -140,134 +362,664 @@ export const gridRisk = {
   loading: { zh: '加载中...', en: 'Loading...', es: 'Cargando...' },
   error: { zh: '加载失败', en: 'Load Failed', es: 'Error al Cargar' },
   noData: { zh: '暂无数据', en: 'No Data', es: 'Sin Datos' },
-};
+}
 
 // ============================================================================
 // RISK CONTROL TRANSLATIONS (25+ keys)
 // ============================================================================
 export const riskControl = {
-  positionLimits: { zh: '仓位限制', en: 'Position Limits', es: 'Límites de Posición' },
-  maxPositions: { zh: '最大持仓数量', en: 'Max Positions', es: 'Máximo de Posiciones' },
-  maxPositionsDesc: { zh: '同时持有的最大币种数量', en: 'Maximum coins held simultaneously', es: 'Monedas máximas simultáneas' },
-  tradingLeverage: { zh: '交易杠杆（交易所杠杆）', en: 'Trading Leverage (Exchange)', es: 'Apalancamiento (Exchange)' },
-  btcEthLeverage: { zh: 'BTC/ETH 交易杠杆', en: 'BTC/ETH Trading Leverage', es: 'BTC/ETH Apalancamiento' },
-  btcEthLeverageDesc: { zh: '交易所开仓使用的杠杆倍数', en: 'Exchange leverage for opening positions', es: 'Apalancamiento del exchange' },
-  altcoinLeverage: { zh: '山寨币交易杠杆', en: 'Altcoin Trading Leverage', es: 'Apalancamiento Altcoins' },
-  altcoinLeverageDesc: { zh: '交易所开仓使用的杠杆倍数', en: 'Exchange leverage for opening positions', es: 'Apalancamiento del exchange' },
-  positionValueRatio: { zh: '仓位价值比例（代码强制）', en: 'Position Value Ratio (CODE ENFORCED)', es: 'Ratio de Valor (CÓDIGO)' },
-  positionValueRatioDesc: { zh: '单仓位名义价值 / 账户净值，由代码强制执行', en: 'Position notional value / equity, enforced by code', es: 'Valor nominal / equity' },
-  btcEthPositionValueRatio: { zh: 'BTC/ETH 仓位价值比例', en: 'BTC/ETH Position Value Ratio', es: 'BTC/ETH Ratio de Valor' },
-  btcEthPositionValueRatioDesc: { zh: '单仓最大名义价值 = 净值 × 此值（代码强制）', en: 'Max position value = equity × this ratio (CODE ENFORCED)', es: 'Valor máximo = equity × ratio' },
-  altcoinPositionValueRatio: { zh: '山寨币仓位价值比例', en: 'Altcoin Position Value Ratio', es: 'Altcoin Ratio de Valor' },
-  altcoinPositionValueRatioDesc: { zh: '单仓最大名义价值 = 净值 × 此值（代码强制）', en: 'Max position value = equity × this ratio (CODE ENFORCED)', es: 'Valor máximo = equity × ratio' },
-  riskParameters: { zh: '风险参数', en: 'Risk Parameters', es: 'Parámetros de Riesgo' },
-  minRiskReward: { zh: '最小风险回报比', en: 'Min Risk/Reward Ratio', es: 'Ratio Riesgo/Recompensa Mínimo' },
-  minRiskRewardDesc: { zh: '开仓要求的最低盈亏比', en: 'Minimum profit ratio for entry', es: 'Ratio mínimo para entrada' },
-  maxMarginUsage: { zh: '最大保证金使用率（代码强制）', en: 'Max Margin Usage (CODE ENFORCED)', es: 'Uso Máximo de Margen (CÓDIGO)' },
-  maxMarginUsageDesc: { zh: '保证金使用率上限，由代码强制执行', en: 'Maximum margin utilization, enforced by code', es: 'Límite de margen' },
-  entryRequirements: { zh: '开仓要求', en: 'Entry Requirements', es: 'Requisitos de Entrada' },
-  minPositionSize: { zh: '最小开仓金额', en: 'Min Position Size', es: 'Tamaño Mínimo' },
-  minPositionSizeDesc: { zh: 'USDT 最小名义价值', en: 'Minimum notional value in USDT', es: 'Valor mínimo en USDT' },
-  minConfidence: { zh: '最小信心度', en: 'Min Confidence', es: 'Confianza Mínima' },
-  minConfidenceDesc: { zh: 'AI 开仓信心度阈值', en: 'AI confidence threshold for entry', es: 'Umbral de confianza AI' },
-};
+  positionLimits: {
+    zh: '仓位限制',
+    en: 'Position Limits',
+    es: 'Límites de Posición',
+  },
+  maxPositions: {
+    zh: '最大持仓数量',
+    en: 'Max Positions',
+    es: 'Máximo de Posiciones',
+  },
+  maxPositionsDesc: {
+    zh: '同时持有的最大币种数量',
+    en: 'Maximum coins held simultaneously',
+    es: 'Monedas máximas simultáneas',
+  },
+  tradingLeverage: {
+    zh: '交易杠杆（交易所杠杆）',
+    en: 'Trading Leverage (Exchange)',
+    es: 'Apalancamiento (Exchange)',
+  },
+  btcEthLeverage: {
+    zh: 'BTC/ETH 交易杠杆',
+    en: 'BTC/ETH Trading Leverage',
+    es: 'BTC/ETH Apalancamiento',
+  },
+  btcEthLeverageDesc: {
+    zh: '交易所开仓使用的杠杆倍数',
+    en: 'Exchange leverage for opening positions',
+    es: 'Apalancamiento del exchange',
+  },
+  altcoinLeverage: {
+    zh: '山寨币交易杠杆',
+    en: 'Altcoin Trading Leverage',
+    es: 'Apalancamiento Altcoins',
+  },
+  altcoinLeverageDesc: {
+    zh: '交易所开仓使用的杠杆倍数',
+    en: 'Exchange leverage for opening positions',
+    es: 'Apalancamiento del exchange',
+  },
+  positionValueRatio: {
+    zh: '仓位价值比例（代码强制）',
+    en: 'Position Value Ratio (CODE ENFORCED)',
+    es: 'Ratio de Valor (CÓDIGO)',
+  },
+  positionValueRatioDesc: {
+    zh: '单仓位名义价值 / 账户净值，由代码强制执行',
+    en: 'Position notional value / equity, enforced by code',
+    es: 'Valor nominal / equity',
+  },
+  btcEthPositionValueRatio: {
+    zh: 'BTC/ETH 仓位价值比例',
+    en: 'BTC/ETH Position Value Ratio',
+    es: 'BTC/ETH Ratio de Valor',
+  },
+  btcEthPositionValueRatioDesc: {
+    zh: '单仓最大名义价值 = 净值 × 此值（代码强制）',
+    en: 'Max position value = equity × this ratio (CODE ENFORCED)',
+    es: 'Valor máximo = equity × ratio',
+  },
+  altcoinPositionValueRatio: {
+    zh: '山寨币仓位价值比例',
+    en: 'Altcoin Position Value Ratio',
+    es: 'Altcoin Ratio de Valor',
+  },
+  altcoinPositionValueRatioDesc: {
+    zh: '单仓最大名义价值 = 净值 × 此值（代码强制）',
+    en: 'Max position value = equity × this ratio (CODE ENFORCED)',
+    es: 'Valor máximo = equity × ratio',
+  },
+  riskParameters: {
+    zh: '风险参数',
+    en: 'Risk Parameters',
+    es: 'Parámetros de Riesgo',
+  },
+  minRiskReward: {
+    zh: '最小风险回报比',
+    en: 'Min Risk/Reward Ratio',
+    es: 'Ratio Riesgo/Recompensa Mínimo',
+  },
+  minRiskRewardDesc: {
+    zh: '开仓要求的最低盈亏比',
+    en: 'Minimum profit ratio for entry',
+    es: 'Ratio mínimo para entrada',
+  },
+  maxMarginUsage: {
+    zh: '最大保证金使用率（代码强制）',
+    en: 'Max Margin Usage (CODE ENFORCED)',
+    es: 'Uso Máximo de Margen (CÓDIGO)',
+  },
+  maxMarginUsageDesc: {
+    zh: '保证金使用率上限，由代码强制执行',
+    en: 'Maximum margin utilization, enforced by code',
+    es: 'Límite de margen',
+  },
+  entryRequirements: {
+    zh: '开仓要求',
+    en: 'Entry Requirements',
+    es: 'Requisitos de Entrada',
+  },
+  minPositionSize: {
+    zh: '最小开仓金额',
+    en: 'Min Position Size',
+    es: 'Tamaño Mínimo',
+  },
+  minPositionSizeDesc: {
+    zh: 'USDT 最小名义价值',
+    en: 'Minimum notional value in USDT',
+    es: 'Valor mínimo en USDT',
+  },
+  minConfidence: {
+    zh: '最小信心度',
+    en: 'Min Confidence',
+    es: 'Confianza Mínima',
+  },
+  minConfidenceDesc: {
+    zh: 'AI 开仓信心度阈值',
+    en: 'AI confidence threshold for entry',
+    es: 'Umbral de confianza AI',
+  },
+  hardStops: {
+    zh: '硬止损（代码强制执行）',
+    en: 'Hard Stops (CODE ENFORCED)',
+    es: 'Hard Stops (CÓDIGO)',
+  },
+  hardStopLoss: {
+    zh: '硬止损比例',
+    en: 'Hard Stop Loss',
+    es: 'Stop Loss Duro',
+  },
+  hardStopLossDesc: {
+    zh: '亏损达此比例时强制市价平仓，0=禁用',
+    en: 'Force market close when loss reaches this %. 0=disabled',
+    es: 'Cierre forzado cuando la pérdida llega a este %. 0=deshabilitado',
+  },
+  trailingStop: {
+    zh: '移动止盈回撤',
+    en: 'Trailing Stop',
+    es: 'Trailing Stop',
+  },
+  trailingStopDesc: {
+    zh: '从峰值利润回撤此比例时平仓，0=禁用',
+    en: 'Close when profit retreats this % from peak. 0=disabled',
+    es: 'Cerrar cuando el beneficio retroceda este % desde el pico. 0=deshabilitado',
+  },
+  timeStop: { zh: '时间止损', en: 'Time Stop', es: 'Time Stop' },
+  timeStopDesc: {
+    zh: '持仓超N小时未盈利则强制平仓，0=禁用',
+    en: 'Force close after N hours without profit. 0=disabled',
+    es: 'Cierre forzado después de N horas sin beneficio. 0=deshabilitado',
+  },
+  dailyLossLimit: {
+    zh: '日亏损上限',
+    en: 'Daily Loss Limit',
+    es: 'Límite Diario de Pérdida',
+  },
+  dailyLossLimitDesc: {
+    zh: '日亏损达此比例时暂停开新仓，0=禁用',
+    en: 'Pause new positions when daily loss reaches this %. 0=disabled',
+    es: 'Pausar nuevas posiciones cuando la pérdida diaria llegue a este %. 0=deshabilitado',
+  },
+  bracketOrders: {
+    zh: '交易所挂单（预埋止损/止盈）',
+    en: 'Bracket Orders (Exchange SL/TP)',
+    es: 'Órdenes Bracket (SL/TP Exchange)',
+  },
+  enableBracketOrders: {
+    zh: '启用交易所预埋止损止盈',
+    en: 'Enable exchange stop-loss / take-profit',
+    es: 'Habilitar stop-loss / take-profit en exchange',
+  },
+  bracketOrdersDesc: {
+    zh: '开仓时同时在交易所挂止损/止盈单，即使本机离线也会触发',
+    en: 'Place SL/TP orders on the exchange when opening positions. Triggers even if bot is offline.',
+    es: 'Coloca órdenes SL/TP en el exchange al abrir posiciones. Se ejecutan incluso si el bot está offline.',
+  },
+  defaultStopLoss: {
+    zh: '默认止损比例',
+    en: 'Default Stop Loss %',
+    es: 'Stop Loss Por Defecto %',
+  },
+  defaultStopLossDesc: {
+    zh: 'AI未提供止损时使用的默认值，0=不挂默认止损',
+    en: 'Fallback SL when AI does not provide one. 0=no default',
+    es: 'SL de respaldo cuando AI no proporciona uno. 0=sin default',
+  },
+  defaultTakeProfit: {
+    zh: '默认止盈比例',
+    en: 'Default Take Profit %',
+    es: 'Take Profit Por Defecto %',
+  },
+  defaultTakeProfitDesc: {
+    zh: 'AI未提供止盈时使用的默认值，0=不挂默认止盈',
+    en: 'Fallback TP when AI does not provide one. 0=no default',
+    es: 'TP de respaldo cuando AI no proporciona uno. 0=sin default',
+  },
+  circuitBreaker: {
+    zh: '熔断机制（账户级回撤保护）',
+    en: 'Circuit Breaker (Account Drawdown)',
+    es: 'Circuit Breaker (Drawdown de Cuenta)',
+  },
+  circuitBreakerPct: {
+    zh: '熔断回撤比例',
+    en: 'Circuit Breaker Drawdown %',
+    es: 'Drawdown del Circuit Breaker %',
+  },
+  circuitBreakerPctDesc: {
+    zh: '净值从峰值回撤达此比例时暂停开新仓，0=禁用',
+    en: 'Pause new positions when equity drops this % from peak. 0=disabled',
+    es: 'Pausar nuevas posiciones cuando equity baje este % desde el pico. 0=deshabilitado',
+  },
+  circuitBreakerCooldown: {
+    zh: '熔断冷却时间',
+    en: 'Circuit Breaker Cooldown',
+    es: 'Enfriamiento del Circuit Breaker',
+  },
+  circuitBreakerCooldownDesc: {
+    zh: '触发熔断后暂停开新仓的分钟数',
+    en: 'Minutes to pause new positions after circuit breaker triggers',
+    es: 'Minutos para pausar nuevas posiciones tras activación',
+  },
+  consecutiveLossCircuit: {
+    zh: '连续亏损熔断（交易级保护）',
+    en: 'Consecutive Loss Circuit',
+    es: 'Circuito de Pérdidas Consecutivas',
+  },
+  consecutiveLossLimit: {
+    zh: '连续亏损次数上限',
+    en: 'Consecutive Loss Limit',
+    es: 'Límite de Pérdidas Consecutivas',
+  },
+  consecutiveLossLimitDesc: {
+    zh: '连续亏损达此次数后暂停开新仓，0=禁用',
+    en: 'Pause new positions after this many consecutive losses. 0=disabled',
+    es: 'Pausar después de esta cantidad de pérdidas consecutivas. 0=deshabilitado',
+  },
+  consecutiveLossCooldown: {
+    zh: '连续亏损冷却时间',
+    en: 'Loss Circuit Cooldown',
+    es: 'Enfriamiento de Pérdidas',
+  },
+  consecutiveLossCooldownDesc: {
+    zh: '触发后暂停开新仓的分钟数',
+    en: 'Minutes to pause after consecutive loss trigger',
+    es: 'Minutos de pausa tras activación',
+  },
+  scaleOut: {
+    zh: '阶梯止盈（分批减仓）',
+    en: 'Scale-Out (Ladder TP)',
+    es: 'Scale-Out (TP Escalonado)',
+  },
+  scaleOutPreset: {
+    zh: '阶梯止盈策略',
+    en: 'Scale-Out Preset',
+    es: 'Preset de Scale-Out',
+  },
+  scaleOutPresetDesc: {
+    zh: '选择预设减仓策略，none=禁用',
+    en: 'Choose preset ladder strategy, none=disabled',
+    es: 'Elegir estrategia escalonada, none=deshabilitado',
+  },
+  presetNone: { zh: '禁用', en: 'Disabled', es: 'Deshabilitado' },
+  presetConservative: { zh: '保守', en: 'Conservative', es: 'Conservador' },
+  presetModerate: { zh: '稳健', en: 'Moderate', es: 'Moderado' },
+  presetAggressive: { zh: '激进', en: 'Aggressive', es: 'Agresivo' },
+  presetCustom: { zh: '自定义', en: 'Custom', es: 'Personalizado' },
+  step1: { zh: '第一档', en: 'Step 1', es: 'Paso 1' },
+  step2: { zh: '第二档', en: 'Step 2', es: 'Paso 2' },
+  step3: { zh: '第三档', en: 'Step 3', es: 'Paso 3' },
+  profitPct: { zh: '盈利比例', en: 'Profit %', es: '% de Beneficio' },
+  closePortion: { zh: '减仓比例', en: 'Close Portion', es: 'Porción a Cerrar' },
+}
 
 // ============================================================================
 // PROMPT SECTIONS TRANSLATIONS (12+ keys)
 // ============================================================================
 export const promptSections = {
-  promptSections: { zh: 'System Prompt 自定义', en: 'System Prompt Customization', es: 'Personalización de Prompt' },
-  promptSectionsDesc: { zh: '自定义 AI 行为和决策逻辑（输出格式和风控规则不可修改）', en: 'Customize AI behavior and decision logic (output format and risk rules are fixed)', es: 'Personalizar comportamiento AI' },
-  roleDefinition: { zh: '角色定义', en: 'Role Definition', es: 'Definición de Rol' },
-  roleDefinitionDesc: { zh: '定义 AI 的身份和核心目标', en: 'Define AI identity and core objectives', es: 'Definir identidad AI' },
-  tradingFrequency: { zh: '交易频率', en: 'Trading Frequency', es: 'Frecuencia de Trading' },
-  tradingFrequencyDesc: { zh: '设定交易频率预期和过度交易警告', en: 'Set trading frequency expectations and overtrading warnings', es: 'Establecer frecuencia' },
-  entryStandards: { zh: '开仓标准', en: 'Entry Standards', es: 'Estándares de Entrada' },
-  entryStandardsDesc: { zh: '定义开仓信号条件和避免事项', en: 'Define entry signal conditions and avoidances', es: 'Definir señales de entrada' },
-  decisionProcess: { zh: '决策流程', en: 'Decision Process', es: 'Proceso de Decisión' },
-  decisionProcessDesc: { zh: '设定决策步骤和思考流程', en: 'Set decision steps and thinking process', es: 'Establecer proceso' },
-  resetToDefault: { zh: '重置为默认', en: 'Reset to Default', es: 'Restablecer' },
+  promptSections: {
+    zh: 'System Prompt 自定义',
+    en: 'System Prompt Customization',
+    es: 'Personalización de Prompt',
+  },
+  promptSectionsDesc: {
+    zh: '自定义 AI 行为和决策逻辑（输出格式和风控规则不可修改）',
+    en: 'Customize AI behavior and decision logic (output format and risk rules are fixed)',
+    es: 'Personalizar comportamiento AI',
+  },
+  roleDefinition: {
+    zh: '角色定义',
+    en: 'Role Definition',
+    es: 'Definición de Rol',
+  },
+  roleDefinitionDesc: {
+    zh: '定义 AI 的身份和核心目标',
+    en: 'Define AI identity and core objectives',
+    es: 'Definir identidad AI',
+  },
+  tradingFrequency: {
+    zh: '交易频率',
+    en: 'Trading Frequency',
+    es: 'Frecuencia de Trading',
+  },
+  tradingFrequencyDesc: {
+    zh: '设定交易频率预期和过度交易警告',
+    en: 'Set trading frequency expectations and overtrading warnings',
+    es: 'Establecer frecuencia',
+  },
+  entryStandards: {
+    zh: '开仓标准',
+    en: 'Entry Standards',
+    es: 'Estándares de Entrada',
+  },
+  entryStandardsDesc: {
+    zh: '定义开仓信号条件和避免事项',
+    en: 'Define entry signal conditions and avoidances',
+    es: 'Definir señales de entrada',
+  },
+  decisionProcess: {
+    zh: '决策流程',
+    en: 'Decision Process',
+    es: 'Proceso de Decisión',
+  },
+  decisionProcessDesc: {
+    zh: '设定决策步骤和思考流程',
+    en: 'Set decision steps and thinking process',
+    es: 'Establecer proceso',
+  },
+  resetToDefault: {
+    zh: '重置为默认',
+    en: 'Reset to Default',
+    es: 'Restablecer',
+  },
   chars: { zh: '字符', en: 'chars', es: 'caracteres' },
   modified: { zh: '已修改', en: 'Modified', es: 'Modificado' },
-};
+}
+
+// ============================================================================
+// AI QUALITY TRANSLATIONS
+// ============================================================================
+export const aiQuality = {
+  title: { zh: 'AI 质量评分', en: 'AI Quality Scoring', es: 'Puntuación de Calidad AI' },
+  desc: {
+    zh: '追踪 AI 决策质量，支持 Prompt A/B 测试',
+    en: 'Track AI decision quality with Prompt A/B testing support',
+    es: 'Rastrear calidad de decisiones AI con soporte de pruebas A/B',
+  },
+  enableQualityTracking: {
+    zh: '启用质量追踪',
+    en: 'Enable Quality Tracking',
+    es: 'Habilitar Seguimiento de Calidad',
+  },
+  enableQualityTrackingDesc: {
+    zh: '记录 AI 开仓决策并在后续周期评估盈亏，计算胜率',
+    en: 'Record AI open decisions and evaluate PnL in subsequent cycles',
+    es: 'Registrar decisiones de apertura de AI y evaluar PnL en ciclos posteriores',
+  },
+  evaluationWindow: {
+    zh: '评估窗口',
+    en: 'Evaluation Window',
+    es: 'Ventana de Evaluación',
+  },
+  evaluationWindowDesc: {
+    zh: '最近 N 次决策参与胜率计算（默认 20）',
+    en: 'Last N decisions used for win-rate calculation (default 20)',
+    es: 'Últimas N decisiones usadas para cálculo de tasa de victoria (default 20)',
+  },
+  winRateThreshold: {
+    zh: '胜率阈值',
+    en: 'Win Rate Threshold',
+    es: 'Umbral de Tasa de Victoria',
+  },
+  winRateThresholdDesc: {
+    zh: '胜率低于此百分比时触发告警（默认 40%）',
+    en: 'Alert when win rate falls below this % (default 40%)',
+    es: 'Alertar cuando la tasa de victoria cae por debajo de este % (default 40%)',
+  },
+  enablePromptABTest: {
+    zh: '启用 Prompt A/B 测试',
+    en: 'Enable Prompt A/B Test',
+    es: 'Habilitar Prueba A/B de Prompt',
+  },
+  enablePromptABTestDesc: {
+    zh: '按设定比例随机使用两套自定义 Prompt，对比胜率',
+    en: 'Randomly use two custom prompts at set ratio and compare win rates',
+    es: 'Usar dos prompts personalizados aleatoriamente y comparar tasas de victoria',
+  },
+  abSplitRatio: {
+    zh: 'B 组占比',
+    en: 'Variant B Ratio',
+    es: 'Ratio de Variante B',
+  },
+  abSplitRatioDesc: {
+    zh: '决策使用 Variant B 自定义 Prompt 的比例（默认 30%）',
+    en: 'Percentage of decisions using Variant B custom prompt (default 30%)',
+    es: 'Porcentaje de decisiones usando prompt personalizado Variante B (default 30%)',
+  },
+  customPromptVariantB: {
+    zh: '自定义 Prompt Variant B',
+    en: 'Custom Prompt Variant B',
+    es: 'Prompt Personalizado Variante B',
+  },
+  customPromptVariantBDesc: {
+    zh: 'A/B 测试中替代默认自定义 Prompt 的变体内容',
+    en: 'Alternative custom prompt used in A/B testing variant B',
+    es: 'Prompt personalizado alternativo usado en prueba A/B variante B',
+  },
+}
 
 // ============================================================================
 // INDICATOR TRANSLATIONS (75+ keys)
 // ============================================================================
 export const indicator = {
+  experimental: { zh: '实验性', en: 'Experimental', es: 'Experimental' },
   marketData: { zh: '市场数据', en: 'Market Data', es: 'Datos de Mercado' },
-  marketDataDesc: { zh: 'AI 分析所需的核心价格数据', en: 'Core price data for AI analysis', es: 'Datos de precio esenciales' },
-  technicalIndicators: { zh: '技术指标', en: 'Technical Indicators', es: 'Indicadores Técnicos' },
-  technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them', es: 'Indicadores opcionales' },
-  marketSentiment: { zh: '市场情绪', en: 'Market Sentiment', es: 'Sentimiento de Mercado' },
-  marketSentimentDesc: { zh: '持仓量、资金费率等市场情绪数据', en: 'OI, funding rate and market sentiment data', es: 'OI, funding rate' },
+  marketDataDesc: {
+    zh: 'AI 分析所需的核心价格数据',
+    en: 'Core price data for AI analysis',
+    es: 'Datos de precio esenciales',
+  },
+  technicalIndicators: {
+    zh: '技术指标',
+    en: 'Technical Indicators',
+    es: 'Indicadores Técnicos',
+  },
+  technicalIndicatorsDesc: {
+    zh: '可选的技术分析指标，AI 可自行计算',
+    en: 'Optional indicators, AI can calculate them',
+    es: 'Indicadores opcionales',
+  },
+  marketSentiment: {
+    zh: '市场情绪',
+    en: 'Market Sentiment',
+    es: 'Sentimiento de Mercado',
+  },
+  marketSentimentDesc: {
+    zh: '持仓量、资金费率等市场情绪数据',
+    en: 'OI, funding rate and market sentiment data',
+    es: 'OI, funding rate',
+  },
   quantData: { zh: '量化数据', en: 'Quant Data', es: 'Datos Quant' },
-  quantDataDesc: { zh: '资金流向、大户动向', en: 'Netflow, whale movements', es: 'Netflow, ballenas' },
+  quantDataDesc: {
+    zh: '资金流向、大户动向',
+    en: 'Netflow, whale movements',
+    es: 'Netflow, ballenas',
+  },
   timeframes: { zh: '时间周期', en: 'Timeframes', es: 'Marcos de Tiempo' },
-  timeframesDesc: { zh: '选择 K 线分析周期，★ 为主周期（双击设置）', en: 'Select K-line timeframes, ★ = primary (double-click)', es: 'Seleccionar timeframes' },
+  timeframesDesc: {
+    zh: '选择 K 线分析周期，★ 为主周期（双击设置）',
+    en: 'Select K-line timeframes, ★ = primary (double-click)',
+    es: 'Seleccionar timeframes',
+  },
   klineCount: { zh: 'K 线数量', en: 'K-line Count', es: 'Cantidad de Velas' },
   scalp: { zh: '超短', en: 'Scalp', es: 'Scalp' },
   intraday: { zh: '日内', en: 'Intraday', es: 'Intradía' },
   swing: { zh: '波段', en: 'Swing', es: 'Swing' },
   position: { zh: '趋势', en: 'Position', es: 'Posición' },
-  rawKlines: { zh: 'OHLCV 原始 K 线', en: 'Raw OHLCV K-lines', es: 'Velas OHLCV' },
-  rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI', es: 'Datos esenciales para AI' },
+  rawKlines: {
+    zh: 'OHLCV 原始 K 线',
+    en: 'Raw OHLCV K-lines',
+    es: 'Velas OHLCV',
+  },
+  rawKlinesDesc: {
+    zh: '必须 - 开高低收量原始数据，AI 核心分析依据',
+    en: 'Required - Open/High/Low/Close/Volume data for AI',
+    es: 'Datos esenciales para AI',
+  },
+  exchangeDirectKlines: {
+    zh: '交易所直连 K 线',
+    en: 'Exchange Direct K-lines',
+    es: 'Velas Directas de Exchange',
+  },
+  exchangeDirectKlinesDesc: {
+    zh: '直接从交易所公网 API 获取 K 线（当前仅支持 Binance），绕过 CoinAnk',
+    en: 'Fetch K-lines directly from exchange public API (Binance only), bypassing CoinAnk',
+    es: 'Obtener velas directamente de la API pública del exchange (solo Binance)',
+  },
+  websocketKlines: {
+    zh: 'WebSocket K 线推送',
+    en: 'WebSocket K-line Feed',
+    es: 'Feed de Velas WebSocket',
+  },
+  websocketKlinesDesc: {
+    zh: '通过 Binance Futures WebSocket 实时接收 K 线，连接异常时自动回落到 REST',
+    en: 'Receive real-time klines via Binance Futures WebSocket, auto-fallback to REST on failure',
+    es: 'Recibir velas en tiempo real vía WebSocket de Binance Futures, fallback automático a REST',
+  },
+  websocketKlinesTimeout: {
+    zh: '回落等待秒数',
+    en: 'Fallback Timeout (sec)',
+    es: 'Timeout de Fallback (seg)',
+  },
+  websocketKlinesTimeoutDesc: {
+    zh: 'WS 缓存超过此秒数未更新则自动回落 REST（默认 5 秒）',
+    en: 'Fallback to REST if WS cache is stale longer than this (default 5 sec)',
+    es: 'Fallback a REST si el caché WS está obsoleto por más tiempo (default 5 seg)',
+  },
   required: { zh: '必须', en: 'Required', es: 'Requerido' },
   ema: { zh: 'EMA 均线', en: 'EMA', es: 'EMA' },
-  emaDesc: { zh: '指数移动平均线', en: 'Exponential Moving Average', es: 'Media Móvil Exponencial' },
+  emaDesc: {
+    zh: '指数移动平均线',
+    en: 'Exponential Moving Average',
+    es: 'Media Móvil Exponencial',
+  },
   macd: { zh: 'MACD', en: 'MACD', es: 'MACD' },
-  macdDesc: { zh: '异同移动平均线', en: 'Moving Average Convergence Divergence', es: 'Convergencia/Divergencia' },
+  macdDesc: {
+    zh: '异同移动平均线',
+    en: 'Moving Average Convergence Divergence',
+    es: 'Convergencia/Divergencia',
+  },
   rsi: { zh: 'RSI', en: 'RSI', es: 'RSI' },
-  rsiDesc: { zh: '相对强弱指标', en: 'Relative Strength Index', es: 'Índice de Fuerza Relativa' },
+  rsiDesc: {
+    zh: '相对强弱指标',
+    en: 'Relative Strength Index',
+    es: 'Índice de Fuerza Relativa',
+  },
   atr: { zh: 'ATR', en: 'ATR', es: 'ATR' },
-  atrDesc: { zh: '真实波幅均值', en: 'Average True Range', es: 'Rango Promedio Verdadero' },
+  atrDesc: {
+    zh: '真实波幅均值',
+    en: 'Average True Range',
+    es: 'Rango Promedio Verdadero',
+  },
   boll: { zh: 'BOLL 布林带', en: 'Bollinger Bands', es: 'Bandas de Bollinger' },
-  bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands', es: 'Bandas Superior/Inferior' },
+  bollDesc: {
+    zh: '布林带指标（上中下轨）',
+    en: 'Upper/Middle/Lower Bands',
+    es: 'Bandas Superior/Inferior',
+  },
   volume: { zh: '成交量', en: 'Volume', es: 'Volumen' },
-  volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis', es: 'Análisis de volumen' },
+  volumeDesc: {
+    zh: '交易量分析',
+    en: 'Trading volume analysis',
+    es: 'Análisis de volumen',
+  },
   oi: { zh: '持仓量', en: 'Open Interest', es: 'Interés Abierto' },
-  oiDesc: { zh: '合约未平仓量', en: 'Futures open interest', es: 'Posiciones abiertas' },
+  oiDesc: {
+    zh: '合约未平仓量',
+    en: 'Futures open interest',
+    es: 'Posiciones abiertas',
+  },
   fundingRate: { zh: '资金费率', en: 'Funding Rate', es: 'Funding Rate' },
-  fundingRateDesc: { zh: '永续合约资金费率', en: 'Perpetual funding rate', es: 'Rate de perpetuo' },
+  fundingRateDesc: {
+    zh: '永续合约资金费率',
+    en: 'Perpetual funding rate',
+    es: 'Rate de perpetuo',
+  },
   oiRanking: { zh: 'OI 排行', en: 'OI Ranking', es: 'Ranking OI' },
-  oiRankingDesc: { zh: '持仓量增减排行', en: 'OI change ranking', es: 'Cambios de OI' },
-  oiRankingNote: { zh: '显示持仓量增加/减少的币种排行，帮助发现资金流向', en: 'Shows coins with OI increase/decrease, helps identify capital flow', es: 'Identificar flujo de capital' },
+  oiRankingDesc: {
+    zh: '持仓量增减排行',
+    en: 'OI change ranking',
+    es: 'Cambios de OI',
+  },
+  oiRankingNote: {
+    zh: '显示持仓量增加/减少的币种排行，帮助发现资金流向',
+    en: 'Shows coins with OI increase/decrease, helps identify capital flow',
+    es: 'Identificar flujo de capital',
+  },
   netflowRanking: { zh: '资金流向', en: 'NetFlow', es: 'Flujo de Fondos' },
-  netflowRankingDesc: { zh: '机构/散户资金流向', en: 'Institution/retail fund flow', es: 'Institucional/Retail' },
-  netflowRankingNote: { zh: '显示机构资金流入/流出排行，散户动向对比，发现聪明钱信号', en: 'Shows institution inflow/outflow ranking, retail flow comparison, Smart Money signals', es: 'Señales de Smart Money' },
-  priceRanking: { zh: '涨跌幅排行', en: 'Price Ranking', es: 'Ranking de Precios' },
-  priceRankingDesc: { zh: '涨跌幅排行榜', en: 'Gainers/losers ranking', es: 'Ganadores/Perdedores' },
-  priceRankingNote: { zh: '显示涨幅/跌幅排行，结合资金流和持仓变化分析趋势强度', en: 'Shows top gainers/losers, combined with fund flow and OI for trend analysis', es: 'Analizar fuerza de tendencia' },
+  netflowRankingDesc: {
+    zh: '机构/散户资金流向',
+    en: 'Institution/retail fund flow',
+    es: 'Institucional/Retail',
+  },
+  netflowRankingNote: {
+    zh: '显示机构资金流入/流出排行，散户动向对比，发现聪明钱信号',
+    en: 'Shows institution inflow/outflow ranking, retail flow comparison, Smart Money signals',
+    es: 'Señales de Smart Money',
+  },
+  priceRanking: {
+    zh: '涨跌幅排行',
+    en: 'Price Ranking',
+    es: 'Ranking de Precios',
+  },
+  priceRankingDesc: {
+    zh: '涨跌幅排行榜',
+    en: 'Gainers/losers ranking',
+    es: 'Ganadores/Perdedores',
+  },
+  priceRankingNote: {
+    zh: '显示涨幅/跌幅排行，结合资金流和持仓变化分析趋势强度',
+    en: 'Shows top gainers/losers, combined with fund flow and OI for trend analysis',
+    es: 'Analizar fuerza de tendencia',
+  },
   priceRankingMulti: { zh: '多周期', en: 'Multi-period', es: 'Multi-período' },
   duration: { zh: '周期', en: 'Duration', es: 'Duración' },
   limit: { zh: '数量', en: 'Limit', es: 'Límite' },
-  aiCanCalculate: { zh: '💡 提示：AI 可自行计算这些指标，开启可减少 AI 计算量', en: '💡 Tip: AI can calculate these, enabling reduces AI workload', es: '💡 AI puede calcularlos' },
-  nofxosTitle: { zh: 'NofxOS 量化数据源', en: 'NofxOS Data Provider', es: 'Proveedor NofxOS' },
-  nofxosDesc: { zh: '专业加密货币量化数据服务', en: 'Professional crypto quant data service', es: 'Servicio crypto quant' },
-  nofxosFeatures: { zh: 'AI500 · OI排行 · 资金流向 · 涨跌榜', en: 'AI500 · OI Ranking · Fund Flow · Price Ranking', es: 'AI500 · OI · NetFlow · Ranking' },
+  aiCanCalculate: {
+    zh: '💡 提示：AI 可自行计算这些指标，开启可减少 AI 计算量',
+    en: '💡 Tip: AI can calculate these, enabling reduces AI workload',
+    es: '💡 AI puede calcularlos',
+  },
+  nofxosTitle: {
+    zh: 'NofxOS 量化数据源',
+    en: 'NofxOS Data Provider',
+    es: 'Proveedor NofxOS',
+  },
+  nofxosDesc: {
+    zh: '专业加密货币量化数据服务',
+    en: 'Professional crypto quant data service',
+    es: 'Servicio crypto quant',
+  },
+  nofxosFeatures: {
+    zh: 'AI500 · OI排行 · 资金流向 · 涨跌榜',
+    en: 'AI500 · OI Ranking · Fund Flow · Price Ranking',
+    es: 'AI500 · OI · NetFlow · Ranking',
+  },
   viewApiDocs: { zh: 'API 文档', en: 'API Docs', es: 'Docs API' },
   apiKey: { zh: 'API Key', en: 'API Key', es: 'API Key' },
-  apiKeyPlaceholder: { zh: '输入 NofxOS API Key', en: 'Enter NofxOS API Key', es: 'Ingresar API Key' },
+  apiKeyPlaceholder: {
+    zh: '输入 NofxOS API Key',
+    en: 'Enter NofxOS API Key',
+    es: 'Ingresar API Key',
+  },
   fillDefault: { zh: '填入默认', en: 'Fill Default', es: 'Llenar Default' },
   connected: { zh: '已配置', en: 'Configured', es: 'Configurado' },
   notConfigured: { zh: '未配置', en: 'Not Configured', es: 'No Configurado' },
-  nofxosDataSources: { zh: 'NofxOS 数据源', en: 'NofxOS Data Sources', es: 'Fuentes NofxOS' },
-  configureApiKey: { zh: '请配置 API Key 以启用 NofxOS 数据源', en: 'Please configure API Key to enable NofxOS data sources', es: 'Configure API Key para habilitar NofxOS' },
-};
+  nofxosDataSources: {
+    zh: 'NofxOS 数据源',
+    en: 'NofxOS Data Sources',
+    es: 'Fuentes NofxOS',
+  },
+  configureApiKey: {
+    zh: '请配置 API Key 以启用 NofxOS 数据源',
+    en: 'Please configure API Key to enable NofxOS data sources',
+    es: 'Configure API Key para habilitar NofxOS',
+  },
+}
 
 // ============================================================================
 // PUBLISH SETTINGS TRANSLATIONS (8 keys)
 // ============================================================================
 export const publishSettings = {
-  publishToMarket: { zh: '发布到策略市场', en: 'Publish to Market', es: 'Publicar al Mercado' },
-  publishDesc: { zh: '策略将在市场公开展示，其他用户可发现并使用', en: 'Strategy will be publicly visible in the marketplace', es: 'Visible públicamente' },
+  publishToMarket: {
+    zh: '发布到策略市场',
+    en: 'Publish to Market',
+    es: 'Publicar al Mercado',
+  },
+  publishDesc: {
+    zh: '策略将在市场公开展示，其他用户可发现并使用',
+    en: 'Strategy will be publicly visible in the marketplace',
+    es: 'Visible públicamente',
+  },
   showConfig: { zh: '公开配置参数', en: 'Show Config', es: 'Mostrar Config' },
-  showConfigDesc: { zh: '允许他人查看和复制详细配置', en: 'Allow others to view and clone config details', es: 'Permitir clonación' },
+  showConfigDesc: {
+    zh: '允许他人查看和复制详细配置',
+    en: 'Allow others to view and clone config details',
+    es: 'Permitir clonación',
+  },
   private: { zh: '私有', en: 'PRIVATE', es: 'PRIVADO' },
   public: { zh: '公开', en: 'PUBLIC', es: 'PÚBLICO' },
   hidden: { zh: '隐藏', en: 'HIDDEN', es: 'OCULTO' },
   visible: { zh: '可见', en: 'VISIBLE', es: 'VISIBLE' },
-};
+}
 
 // ============================================================================
 // CHART TABS TRANSLATIONS (5 keys)
@@ -278,13 +1030,16 @@ export const chartTabs = {
   forex: { zh: '外汇', en: 'Forex', es: 'Forex' },
   metals: { zh: '金属', en: 'Metals', es: 'Metales' },
   hyperliquid: { zh: 'HL', en: 'HL', es: 'HL' },
-};
+}
 
 // ============================================================================
 // HELPER FUNCTION
 // ============================================================================
 
-export function ts(entry: { zh: string; en: string; [k: string]: string }, lang: string): string {
+export function ts(
+  entry: { zh: string; en: string; [k: string]: string },
+  lang: string
+): string {
   return entry[lang] ?? entry.en ?? ''
 }
 
@@ -297,30 +1052,42 @@ export const zhStrategy = {
   ...Object.fromEntries(Object.entries(gridConfig).map(([k, v]) => [k, v.zh])),
   ...Object.fromEntries(Object.entries(gridRisk).map(([k, v]) => [k, v.zh])),
   ...Object.fromEntries(Object.entries(riskControl).map(([k, v]) => [k, v.zh])),
-  ...Object.fromEntries(Object.entries(promptSections).map(([k, v]) => [k, v.zh])),
+  ...Object.fromEntries(
+    Object.entries(promptSections).map(([k, v]) => [k, v.zh])
+  ),
   ...Object.fromEntries(Object.entries(indicator).map(([k, v]) => [k, v.zh])),
-  ...Object.fromEntries(Object.entries(publishSettings).map(([k, v]) => [k, v.zh])),
+  ...Object.fromEntries(
+    Object.entries(publishSettings).map(([k, v]) => [k, v.zh])
+  ),
   ...Object.fromEntries(Object.entries(chartTabs).map(([k, v]) => [k, v.zh])),
-};
+}
 
 export const enStrategy = {
   ...Object.fromEntries(Object.entries(coinSource).map(([k, v]) => [k, v.en])),
   ...Object.fromEntries(Object.entries(gridConfig).map(([k, v]) => [k, v.en])),
   ...Object.fromEntries(Object.entries(gridRisk).map(([k, v]) => [k, v.en])),
   ...Object.fromEntries(Object.entries(riskControl).map(([k, v]) => [k, v.en])),
-  ...Object.fromEntries(Object.entries(promptSections).map(([k, v]) => [k, v.en])),
+  ...Object.fromEntries(
+    Object.entries(promptSections).map(([k, v]) => [k, v.en])
+  ),
   ...Object.fromEntries(Object.entries(indicator).map(([k, v]) => [k, v.en])),
-  ...Object.fromEntries(Object.entries(publishSettings).map(([k, v]) => [k, v.en])),
+  ...Object.fromEntries(
+    Object.entries(publishSettings).map(([k, v]) => [k, v.en])
+  ),
   ...Object.fromEntries(Object.entries(chartTabs).map(([k, v]) => [k, v.en])),
-};
+}
 
 export const esStrategy = {
   ...Object.fromEntries(Object.entries(coinSource).map(([k, v]) => [k, v.es])),
   ...Object.fromEntries(Object.entries(gridConfig).map(([k, v]) => [k, v.es])),
   ...Object.fromEntries(Object.entries(gridRisk).map(([k, v]) => [k, v.es])),
   ...Object.fromEntries(Object.entries(riskControl).map(([k, v]) => [k, v.es])),
-  ...Object.fromEntries(Object.entries(promptSections).map(([k, v]) => [k, v.es])),
+  ...Object.fromEntries(
+    Object.entries(promptSections).map(([k, v]) => [k, v.es])
+  ),
   ...Object.fromEntries(Object.entries(indicator).map(([k, v]) => [k, v.es])),
-  ...Object.fromEntries(Object.entries(publishSettings).map(([k, v]) => [k, v.es])),
+  ...Object.fromEntries(
+    Object.entries(publishSettings).map(([k, v]) => [k, v.es])
+  ),
   ...Object.fromEntries(Object.entries(chartTabs).map(([k, v]) => [k, v.es])),
-};
+}

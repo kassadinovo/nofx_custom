@@ -101,6 +101,7 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 		"is_cross_margin":       traderConfig.IsCrossMargin,
 		"use_ai500":             traderConfig.UseAI500,
 		"use_oi_top":            traderConfig.UseOITop,
+		"reverse_operation":     traderConfig.ReverseOperation,
 		"is_running":            isRunning,
 	}
 

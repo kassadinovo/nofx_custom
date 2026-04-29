@@ -29,12 +29,14 @@ import {
   Download,
   Upload,
   Globe,
+  Brain,
 } from 'lucide-react'
 import type { Strategy, StrategyConfig, AIModel, GridStrategyConfig } from '../types'
 import { confirmToast, notify } from '../lib/notify'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
+import { AIQualityEditor } from '../components/strategy/AIQualityEditor'
 import { PromptSectionsEditor } from '../components/strategy/PromptSectionsEditor'
 import { PublishSettingsEditor } from '../components/strategy/PublishSettingsEditor'
 import { GridConfigEditor, defaultGridConfig } from '../components/strategy/GridConfigEditor'
@@ -67,6 +69,7 @@ export function StrategyStudioPage() {
     coinSource: true,
     indicators: false,
     riskControl: false,
+    aiQuality: false,
     promptSections: false,
     customPrompt: false,
     publishSettings: false,
@@ -641,6 +644,21 @@ export function StrategyStudioPage() {
       ),
     },
     {
+      key: 'aiQuality' as const,
+      icon: Brain,
+      color: '#F0B90B',
+      title: tr('aiQuality') || 'AI Quality',
+      forStrategyType: 'ai_trading' as const,
+      content: editingConfig && (
+        <AIQualityEditor
+          config={editingConfig.ai_quality || {}}
+          onChange={(aiQuality) => updateConfig('ai_quality', aiQuality)}
+          disabled={selectedStrategy?.is_default}
+          language={language}
+        />
+      ),
+    },
+    {
       key: 'promptSections' as const,
       icon: FileText,
       color: '#a855f7',
@@ -674,6 +692,21 @@ export function StrategyStudioPage() {
             className="w-full h-32 px-3 py-2 rounded-lg resize-none font-mono text-xs"
             style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
           />
+          {editingConfig.ai_quality?.enable_prompt_ab_test && (
+            <div className="mt-4">
+              <p className="text-xs mb-2" style={{ color: '#a855f7' }}>
+                {tr('customPromptVariantB') || 'Custom Prompt Variant B'}
+              </p>
+              <textarea
+                value={editingConfig.custom_prompt_variant_b || ''}
+                onChange={(e) => updateConfig('custom_prompt_variant_b', e.target.value)}
+                disabled={selectedStrategy?.is_default}
+                placeholder={tr('customPromptVariantBDesc') || 'Alternative custom prompt for A/B testing variant B'}
+                className="w-full h-32 px-3 py-2 rounded-lg resize-none font-mono text-xs"
+                style={{ background: '#0B0E11', border: '1px solid #a855f7', color: '#EAECEF' }}
+              />
+            </div>
+          )}
         </div>
       ),
     },
