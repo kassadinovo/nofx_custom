@@ -9,6 +9,7 @@ import (
 	"nofx/store"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -101,6 +102,31 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 		}
 	}
 
+	// 1b. Compute pre-computed signals for each market data point
+	vetoConfig := engine.GetConfig().RiskControl.QuantitativeVeto
+	for symbol, md := range ctx.MarketDataMap {
+		if md != nil {
+			md.Signals = ComputeSignals(md, vetoConfig)
+			// Enrich OI context if OI top data is available
+			if md.Signals != nil && ctx.OITopDataMap != nil {
+				if oiData, ok := ctx.OITopDataMap[symbol]; ok && oiData != nil {
+					md.Signals.OIChangePct = oiData.OIDeltaPercent
+					priceUp := md.PriceChange1h > 0
+					oiUp := oiData.OIDeltaPercent > 0
+					if priceUp && oiUp {
+						md.Signals.PriceOIAlignment = "price_up_oi_up"
+					} else if priceUp && !oiUp {
+						md.Signals.PriceOIAlignment = "price_up_oi_down"
+					} else if !priceUp && oiUp {
+						md.Signals.PriceOIAlignment = "price_down_oi_up"
+					} else {
+						md.Signals.PriceOIAlignment = "price_down_oi_down"
+					}
+				}
+			}
+		}
+	}
+
 	// 2. Build System Prompt using strategy engine
 	riskConfig := engine.GetRiskControlConfig()
 	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant)
@@ -161,8 +187,19 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		} else {
 			timeframes = append(timeframes, "3m")
 		}
-		if config.Indicators.Klines.LongerTimeframe != "" {
-			timeframes = append(timeframes, config.Indicators.Klines.LongerTimeframe)
+	}
+
+	// Always include the longer timeframe (e.g. 4h) for directional context
+	if longerTF := config.Indicators.Klines.LongerTimeframe; longerTF != "" {
+		hasLonger := false
+		for _, tf := range timeframes {
+			if tf == longerTF {
+				hasLonger = true
+				break
+			}
+		}
+		if !hasLonger {
+			timeframes = append(timeframes, longerTF)
 		}
 	}
 	if primaryTimeframe == "" {
@@ -170,6 +207,10 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	}
 	if klineCount <= 0 {
 		klineCount = 30
+	}
+	// Signal computation functions (volatility, volume, consolidation) require ≥20 klines
+	if klineCount < 20 {
+		klineCount = 20
 	}
 
 	logger.Infof("📊 Strategy timeframes: %v, Primary: %s, Kline count: %d", timeframes, primaryTimeframe, klineCount)
@@ -195,20 +236,35 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	}
 
 	// 1. First fetch data for position coins (must fetch)
+	const maxConcurrent = 5
+	var posWg sync.WaitGroup
+	var posMu sync.Mutex
+	posSem := make(chan struct{}, maxConcurrent)
+
 	for _, pos := range ctx.Positions {
-		var data *market.Data
-		var err error
-		if useDirect && exchange != "" {
-			data, err = market.GetWithTimeframesDirect(pos.Symbol, timeframes, primaryTimeframe, klineCount, exchange)
-		} else {
-			data, err = market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
-		}
-		if err != nil {
-			logger.Infof("⚠️  Failed to fetch market data for position %s: %v", pos.Symbol, err)
-			continue
-		}
-		ctx.MarketDataMap[pos.Symbol] = data
+		posWg.Add(1)
+		posSem <- struct{}{}
+		go func(symbol string) {
+			defer posWg.Done()
+			defer func() { <-posSem }()
+
+			var data *market.Data
+			var err error
+			if useDirect && exchange != "" {
+				data, err = market.GetWithTimeframesDirect(symbol, timeframes, primaryTimeframe, klineCount, exchange)
+			} else {
+				data, err = market.GetWithTimeframes(symbol, timeframes, primaryTimeframe, klineCount)
+			}
+			if err != nil {
+				logger.Infof("⚠️  Failed to fetch market data for position %s: %v", symbol, err)
+				return
+			}
+			posMu.Lock()
+			ctx.MarketDataMap[symbol] = data
+			posMu.Unlock()
+		}(pos.Symbol)
 	}
+	posWg.Wait()
 
 	// 2. Fetch data for all candidate coins
 	positionSymbols := make(map[string]bool)
@@ -218,37 +274,83 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 	const minOIThresholdMillions = 15.0 // 15M USD minimum open interest value
 
+	logger.Infof("📊 OI liquidity filter: checking %d candidate coins against %.1fM USD threshold",
+		len(ctx.CandidateCoins), minOIThresholdMillions)
+	for _, coin := range ctx.CandidateCoins {
+		logger.Infof("   → %s (sources: %v)", coin.Symbol, coin.Sources)
+	}
+
+	var candWg sync.WaitGroup
+	var candMu sync.Mutex
+	candSem := make(chan struct{}, maxConcurrent)
+
 	for _, coin := range ctx.CandidateCoins {
 		if _, exists := ctx.MarketDataMap[coin.Symbol]; exists {
 			continue
 		}
 
+		candWg.Add(1)
+		candSem <- struct{}{}
+		go func(c CandidateCoin) {
+			defer candWg.Done()
+			defer func() { <-candSem }()
+
+			var data *market.Data
+			var err error
+			if useDirect && exchange != "" {
+				data, err = market.GetWithTimeframesDirect(c.Symbol, timeframes, primaryTimeframe, klineCount, exchange)
+			} else {
+				data, err = market.GetWithTimeframes(c.Symbol, timeframes, primaryTimeframe, klineCount)
+			}
+			if err != nil {
+				logger.Infof("⚠️  Failed to fetch market data for %s: %v", c.Symbol, err)
+				return
+			}
+
+			// Liquidity filter (skip for smart_screen coins - already filtered by 100M+ daily volume; skip for xyz dex assets - they don't have OI data from Binance)
+			isExistingPosition := positionSymbols[c.Symbol]
+			isXyzAsset := market.IsXyzDexAsset(c.Symbol)
+			isSmartScreen := false
+			for _, src := range c.Sources {
+				if src == "smart_screen" {
+					isSmartScreen = true
+					break
+				}
+			}
+			if !isExistingPosition && !isXyzAsset && !isSmartScreen && data.OpenInterest != nil && data.CurrentPrice > 0 {
+				oiValue := data.OpenInterest.Latest * data.CurrentPrice
+				oiValueInMillions := oiValue / 1_000_000
+				if oiValueInMillions < minOIThresholdMillions {
+					logger.Infof("⚠️  %s OI value too low (%.2fM USD < %.1fM), skipping coin",
+						c.Symbol, oiValueInMillions, minOIThresholdMillions)
+					return
+				}
+			}
+
+			candMu.Lock()
+			ctx.MarketDataMap[c.Symbol] = data
+			candMu.Unlock()
+		}(coin)
+	}
+	candWg.Wait()
+
+	// 3. Fetch BTC/ETH as market reference if not already in map
+	for _, refSymbol := range []string{"BTCUSDT", "ETHUSDT"} {
+		if _, exists := ctx.MarketDataMap[refSymbol]; exists {
+			continue
+		}
 		var data *market.Data
 		var err error
 		if useDirect && exchange != "" {
-			data, err = market.GetWithTimeframesDirect(coin.Symbol, timeframes, primaryTimeframe, klineCount, exchange)
+			data, err = market.GetWithTimeframesDirect(refSymbol, timeframes, primaryTimeframe, klineCount, exchange)
 		} else {
-			data, err = market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
+			data, err = market.GetWithTimeframes(refSymbol, timeframes, primaryTimeframe, klineCount)
 		}
 		if err != nil {
-			logger.Infof("⚠️  Failed to fetch market data for %s: %v", coin.Symbol, err)
+			logger.Infof("⚠️  Failed to fetch market data for reference %s: %v", refSymbol, err)
 			continue
 		}
-
-		// Liquidity filter (skip for xyz dex assets - they don't have OI data from Binance)
-		isExistingPosition := positionSymbols[coin.Symbol]
-		isXyzAsset := market.IsXyzDexAsset(coin.Symbol)
-		if !isExistingPosition && !isXyzAsset && data.OpenInterest != nil && data.CurrentPrice > 0 {
-			oiValue := data.OpenInterest.Latest * data.CurrentPrice
-			oiValueInMillions := oiValue / 1_000_000
-			if oiValueInMillions < minOIThresholdMillions {
-				logger.Infof("⚠️  %s OI value too low (%.2fM USD < %.1fM), skipping coin",
-					coin.Symbol, oiValueInMillions, minOIThresholdMillions)
-				continue
-			}
-		}
-
-		ctx.MarketDataMap[coin.Symbol] = data
+		ctx.MarketDataMap[refSymbol] = data
 	}
 
 	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))

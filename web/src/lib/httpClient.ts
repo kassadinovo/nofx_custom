@@ -253,6 +253,50 @@ export class HttpClient {
   }
 
   /**
+   * Download request (returns Blob, for file exports)
+   */
+  async download(
+    url: string,
+    options: {
+      method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
+      data?: any
+      params?: any
+      headers?: Record<string, string>
+      silent?: boolean
+    } = {}
+  ): Promise<Blob> {
+    try {
+      const response = await this.axiosInstance.request<Blob>({
+        url,
+        method: options.method || 'GET',
+        data: options.data,
+        params: options.params,
+        headers: options.headers,
+        responseType: 'blob',
+        ...(options.silent && { silentError: true }),
+      })
+      return response.data
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        // Try to read error message from blob
+        const blob = error.response.data as Blob
+        const text = await blob.text()
+        let message = text || 'Download failed'
+        try {
+          const data = JSON.parse(text)
+          if (data && typeof data === 'object') {
+            message = data.error || data.message || message
+          }
+        } catch {
+          /* ignore */
+        }
+        throw new Error(message)
+      }
+      throw error
+    }
+  }
+
+  /**
    * GET request
    */
   async get<T = any>(

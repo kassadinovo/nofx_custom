@@ -72,25 +72,8 @@ func (c *Client) GetNetFlowRanking(duration string, limit int) (*NetFlowRankingD
 		result.InstitutionFutureLow = positions
 	}
 
-	// Fetch personal futures top (retail inflow)
-	positions, _, err = c.fetchNetFlowRanking("top", duration, limit, "personal", "future")
-	if err != nil {
-		log.Printf("⚠️  Failed to fetch personal future inflow ranking: %v", err)
-	} else {
-		result.PersonalFutureTop = positions
-	}
-
-	// Fetch personal futures low (retail outflow)
-	positions, _, err = c.fetchNetFlowRanking("low", duration, limit, "personal", "future")
-	if err != nil {
-		log.Printf("⚠️  Failed to fetch personal future outflow ranking: %v", err)
-	} else {
-		result.PersonalFutureLow = positions
-	}
-
-	log.Printf("✓ Fetched NetFlow ranking data: inst_in=%d, inst_out=%d, retail_in=%d, retail_out=%d (duration: %s)",
-		len(result.InstitutionFutureTop), len(result.InstitutionFutureLow),
-		len(result.PersonalFutureTop), len(result.PersonalFutureLow), duration)
+	log.Printf("✓ Fetched NetFlow ranking data: inst_in=%d, inst_out=%d (duration: %s)",
+		len(result.InstitutionFutureTop), len(result.InstitutionFutureLow), duration)
 
 	return result, nil
 }
@@ -98,6 +81,7 @@ func (c *Client) GetNetFlowRanking(duration string, limit int) (*NetFlowRankingD
 func (c *Client) fetchNetFlowRanking(rankType, duration string, limit int, flowType, trade string) ([]NetFlowPosition, string, error) {
 	endpoint := fmt.Sprintf("/api/netflow/%s-ranking?limit=%d&duration=%s&type=%s&trade=%s",
 		rankType, limit, duration, flowType, trade)
+	log.Printf("📡 NetFlow %s-ranking request: %s", rankType, endpoint)
 
 	body, err := c.doRequest(endpoint)
 	if err != nil {
@@ -159,39 +143,7 @@ func formatNetFlowRankingZH(data *NetFlowRankingData) string {
 		sb.WriteString("\n")
 	}
 
-	// Retail flow summary
-	if len(data.PersonalFutureTop) > 0 || len(data.PersonalFutureLow) > 0 {
-		sb.WriteString("### 散户资金动向\n")
-		if len(data.PersonalFutureTop) > 0 {
-			sb.WriteString("散户买入: ")
-			for i, pos := range data.PersonalFutureTop {
-				if i >= 3 {
-					break
-				}
-				if i > 0 {
-					sb.WriteString(", ")
-				}
-				sb.WriteString(fmt.Sprintf("%s(%s)", pos.Symbol, formatValue(pos.Amount)))
-			}
-			sb.WriteString("\n")
-		}
-		if len(data.PersonalFutureLow) > 0 {
-			sb.WriteString("散户卖出: ")
-			for i, pos := range data.PersonalFutureLow {
-				if i >= 3 {
-					break
-				}
-				if i > 0 {
-					sb.WriteString(", ")
-				}
-				sb.WriteString(fmt.Sprintf("%s(%s)", pos.Symbol, formatValue(pos.Amount)))
-			}
-			sb.WriteString("\n")
-		}
-		sb.WriteString("\n")
-	}
-
-	sb.WriteString("**解读**: 机构买入+散户卖出=强烈看多 | 机构卖出+散户买入=强烈看空\n\n")
+	sb.WriteString("**解读**: 机构买入为主=看多信号 | 机构卖出为主=看空信号\n\n")
 	return sb.String()
 }
 
@@ -259,5 +211,55 @@ func formatNetFlowRankingEN(data *NetFlowRankingData) string {
 	}
 
 	sb.WriteString("**Key**: Institution buy + Retail sell = Strong bullish | Institution sell + Retail buy = Strong bearish\n\n")
+	return sb.String()
+}
+
+// FormatNetFlowRankingSummaryForAI generates a compact per-coin NetFlow summary for candidate coins only.
+func FormatNetFlowRankingSummaryForAI(data *NetFlowRankingData, candidateSymbols []string, lang Language) string {
+	if data == nil || len(candidateSymbols) == 0 {
+		return ""
+	}
+
+	// Build lookup maps for institution flows
+	topLookup := make(map[string]*NetFlowPosition, len(data.InstitutionFutureTop))
+	for i := range data.InstitutionFutureTop {
+		topLookup[NormalizeSymbol(data.InstitutionFutureTop[i].Symbol)] = &data.InstitutionFutureTop[i]
+	}
+	lowLookup := make(map[string]*NetFlowPosition, len(data.InstitutionFutureLow))
+	for i := range data.InstitutionFutureLow {
+		lowLookup[NormalizeSymbol(data.InstitutionFutureLow[i].Symbol)] = &data.InstitutionFutureLow[i]
+	}
+
+	var sb strings.Builder
+	if lang == LangChinese {
+		sb.WriteString(fmt.Sprintf("## 候选币资金流向摘要 (%s)\n\n", data.Duration))
+		for _, sym := range candidateSymbols {
+			ns := NormalizeSymbol(sym)
+			if pos, ok := topLookup[ns]; ok {
+				sb.WriteString(fmt.Sprintf("- %s 机构流入排行#%d | 流入%s → 看多信号\n",
+					sym, pos.Rank, formatValue(pos.Amount)))
+			} else if pos, ok := lowLookup[ns]; ok {
+				sb.WriteString(fmt.Sprintf("- %s 机构流出排行#%d | 流出%s → 看空信号\n",
+					sym, pos.Rank, formatValue(pos.Amount)))
+			} else {
+				sb.WriteString(fmt.Sprintf("- %s 机构资金无显著方向 → 中性\n", sym))
+			}
+		}
+	} else {
+		sb.WriteString(fmt.Sprintf("## Candidate Fund Flow Summary (%s)\n\n", data.Duration))
+		for _, sym := range candidateSymbols {
+			ns := NormalizeSymbol(sym)
+			if pos, ok := topLookup[ns]; ok {
+				sb.WriteString(fmt.Sprintf("- %s Institution inflow #%d | %s → bullish\n",
+					sym, pos.Rank, formatValue(pos.Amount)))
+			} else if pos, ok := lowLookup[ns]; ok {
+				sb.WriteString(fmt.Sprintf("- %s Institution outflow #%d | %s → bearish\n",
+					sym, pos.Rank, formatValue(pos.Amount)))
+			} else {
+				sb.WriteString(fmt.Sprintf("- %s No significant institution flow → neutral\n", sym))
+			}
+		}
+	}
+	sb.WriteString("\n")
 	return sb.String()
 }

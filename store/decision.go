@@ -30,6 +30,8 @@ type DecisionRecordDB struct {
 	Success             bool      `gorm:"default:false"`
 	ErrorMessage        string    `gorm:"column:error_message;default:''"`
 	AIRequestDurationMs int64     `gorm:"column:ai_request_duration_ms;default:0"`
+	MarketDataJSON      string    `gorm:"column:market_data_json;default:''"` // CycleSnapshot for replay
+	PricesJSON          string    `gorm:"column:prices_json;default:''"`      // Legacy: symbol->price map
 	CreatedAt           time.Time `json:"created_at"`
 }
 
@@ -54,6 +56,7 @@ type DecisionRecord struct {
 	AccountState        AccountSnapshot    `json:"account_state"`
 	Positions           []PositionSnapshot `json:"positions"`
 	Decisions           []DecisionAction   `json:"decisions"`
+	CycleSnapshot       string             `json:"cycle_snapshot"` // JSON CycleSnapshot for replay
 }
 
 // AccountSnapshot account state snapshot
@@ -172,6 +175,7 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 		Success:             record.Success,
 		ErrorMessage:        record.ErrorMessage,
 		AIRequestDurationMs: record.AIRequestDurationMs,
+		MarketDataJSON:      record.CycleSnapshot,
 	}
 
 	if err := s.db.Create(dbRecord).Error; err != nil {
@@ -258,6 +262,22 @@ func (s *DecisionStore) CleanOldRecords(traderID string, days int) (int64, error
 	return result.RowsAffected, nil
 }
 
+// GetLatestDecisionBefore gets the most recent decision for a trader before a given time
+func (s *DecisionStore) GetLatestDecisionBefore(traderID string, before time.Time) (*DecisionRecord, error) {
+	var dbRecord DecisionRecordDB
+	err := s.db.Where("trader_id = ? AND timestamp <= ?", traderID, before).
+		Order("timestamp DESC").
+		Limit(1).
+		First(&dbRecord).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to query decision before %v: %w", before, err)
+	}
+	return dbRecord.toRecord(), nil
+}
+
 // GetStatistics gets statistics information for specified trader
 func (s *DecisionStore) GetStatistics(traderID string) (*Statistics, error) {
 	stats := &Statistics{}
@@ -310,4 +330,17 @@ func (s *DecisionStore) GetLastCycleNumber(traderID string) (int, error) {
 		return 0, nil
 	}
 	return *cycleNumber, nil
+}
+
+// GetCyclesInRange gets decision records (with market_data_json) for cycle replay, ordered old→new
+func (s *DecisionStore) GetCyclesInRange(traderID string, fromCycle, toCycle int) ([]*DecisionRecordDB, error) {
+	var dbRecords []*DecisionRecordDB
+	err := s.db.Where("trader_id = ? AND cycle_number >= ? AND cycle_number <= ? AND market_data_json != ''",
+		traderID, fromCycle, toCycle).
+		Order("cycle_number ASC").
+		Find(&dbRecords).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to query cycle snapshots: %w", err)
+	}
+	return dbRecords, nil
 }

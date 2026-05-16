@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, X, Database, TrendingUp, TrendingDown, List, Ban, Zap, Shuffle, BarChart3 } from 'lucide-react'
+import { Plus, X, Database, TrendingUp, TrendingDown, List, Ban, Zap, Shuffle, BarChart3, Filter } from 'lucide-react'
 import type { CoinSourceConfig } from '../../types'
 import { coinSource, ts } from '../../i18n/strategy-translations'
 import { NofxSelect } from '../ui/select'
@@ -26,6 +26,7 @@ export function CoinSourceEditor({
     { value: 'oi_top', icon: TrendingUp, color: '#0ECB81' },
     { value: 'oi_low', icon: TrendingDown, color: '#F6465D' },
     { value: 'binance_top', icon: BarChart3, color: '#F0B90B' },
+    { value: 'smart_screen', icon: Filter, color: '#3b82f6' },
     { value: 'mixed', icon: Shuffle, color: '#a855f7' },
   ] as const
 
@@ -49,6 +50,10 @@ export function CoinSourceEditor({
     if (config.use_binance_top) {
       sources.push(`Binance Top(${config.binance_top_limit || 5})`)
       totalLimit += config.binance_top_limit || 5
+    }
+    if (config.use_smart_screen) {
+      sources.push(`${ts(coinSource.smartScreenShort, language)}(${config.smart_screen_limit || 5})`)
+      totalLimit += config.smart_screen_limit || 5
     }
     if ((config.static_coins || []).length > 0) {
       sources.push(`${ts(coinSource.custom, language)}(${config.static_coins?.length || 0})`)
@@ -544,6 +549,68 @@ export function CoinSourceEditor({
         </div>
       )}
 
+      {/* Smart Screen Options - only for smart_screen mode */}
+      {config.source_type === 'smart_screen' && (
+        <div
+          className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Filter className="w-4 h-4 text-blue-400" />
+              <span className="text-sm font-medium text-nofx-text">
+                {ts(coinSource.smartScreenTitle, language)} {ts(coinSource.dataSourceConfig, language)}
+              </span>
+              <span
+                className="text-[9px] px-1.5 py-0.5 rounded font-medium bg-green-500/20 text-green-400 border border-green-500/30"
+              >
+                FREE
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.use_smart_screen}
+                onChange={(e) =>
+                  !disabled && onChange({ ...config, use_smart_screen: e.target.checked })
+                }
+                disabled={disabled}
+                className="w-5 h-5 rounded accent-blue-500"
+              />
+              <span className="text-nofx-text">
+                {language === 'zh' ? '启用智能筛选榜（免费API）' : 'Enable Smart Screen (Free API)'}
+              </span>
+            </label>
+
+            {config.use_smart_screen && (
+              <div className="flex items-center gap-3 pl-8">
+                <span className="text-sm text-nofx-text-muted">
+                  {language === 'zh' ? '币种数量' : 'Coin Limit'}:
+                </span>
+                <NofxSelect
+                  value={config.smart_screen_limit || 5}
+                  onChange={(val) =>
+                    !disabled &&
+                    onChange({ ...config, smart_screen_limit: parseInt(val) || 5 })
+                  }
+                  disabled={disabled}
+                  options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                  className="px-3 py-1.5 rounded bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                />
+              </div>
+            )}
+
+            <p className="text-xs pl-8 text-nofx-text-muted">
+              {language === 'zh'
+                ? '三层过滤：① 24h成交额≥1亿USDT ② 动量×波动率×资金费率综合评分 ③ 取Top-N'
+                : '3-layer filter: ① 24h volume ≥100M USDT ② momentum×volatility×funding score ③ Top-N'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Mixed Mode - Unified Card Selector */}
       {config.source_type === 'mixed' && (
         <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
@@ -719,6 +786,49 @@ export function CoinSourceEditor({
                   <NofxSelect
                     value={config.binance_top_limit || 5}
                     onChange={(val) => !disabled && onChange({ ...config, binance_top_limit: parseInt(val) || 5 })}
+                    disabled={disabled}
+                    options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
+                    className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Smart Screen Card */}
+            <div
+              className={`p-3 rounded-lg border transition-all cursor-pointer ${
+                config.use_smart_screen
+                  ? 'bg-blue-500/10 border-blue-500/50'
+                  : 'bg-nofx-bg border-nofx-border hover:border-blue-500/30'
+              }`}
+              onClick={() => !disabled && onChange({ ...config, use_smart_screen: !config.use_smart_screen })}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <input
+                  type="checkbox"
+                  checked={config.use_smart_screen}
+                  onChange={(e) => !disabled && onChange({ ...config, use_smart_screen: e.target.checked })}
+                  disabled={disabled}
+                  className="w-4 h-4 rounded accent-blue-500"
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <Filter className="w-4 h-4 text-blue-400" />
+                <span className="text-sm font-medium text-nofx-text">
+                  {ts(coinSource.smartScreenShort, language)}
+                </span>
+                <span className="text-[9px] px-1 py-0.5 rounded bg-green-500/20 text-green-400 border border-green-500/30">
+                  FREE
+                </span>
+              </div>
+              <p className="text-xs text-nofx-text-muted pl-6 mb-1">
+                {language === 'zh' ? '三层过滤：流动性+动量+波动率+资金费率' : '3-layer: liquidity + momentum + volatility + funding'}
+              </p>
+              {config.use_smart_screen && (
+                <div className="flex items-center gap-2 mt-2 pl-6">
+                  <span className="text-xs text-nofx-text-muted">Limit:</span>
+                  <NofxSelect
+                    value={config.smart_screen_limit || 5}
+                    onChange={(val) => !disabled && onChange({ ...config, smart_screen_limit: parseInt(val) || 5 })}
                     disabled={disabled}
                     options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) }))}
                     className="px-2 py-1 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"

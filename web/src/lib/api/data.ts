@@ -135,4 +135,12 @@ export const dataApi = {
     if (!result.success) throw new Error('Failed to fetch position history')
     return result.data!
   },
+
+  async exportPositionPrompts(positionIds: number[]): Promise<Blob> {
+    return httpClient.download(`${API_BASE}/positions/export-prompts`, {
+      method: 'POST',
+      data: { position_ids: positionIds },
+      headers: { 'Content-Type': 'application/json' },
+    })
+  },
 }

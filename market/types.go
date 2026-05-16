@@ -17,6 +17,8 @@ type Data struct {
 	LongerTermContext *LongerTermData
 	// Multi-timeframe data (new)
 	TimeframeData map[string]*TimeframeSeriesData `json:"timeframe_data,omitempty"`
+	// Pre-computed signals (code-computed, presented to AI as raw facts)
+	Signals *PreComputedSignals `json:"signals,omitempty"`
 }
 
 // KlineBar single kline bar with OHLCV data
@@ -49,8 +51,7 @@ type TimeframeSeriesData struct {
 
 // OIData Open Interest data
 type OIData struct {
-	Latest  float64
-	Average float64
+	Latest float64
 }
 
 // IntradayData intraday data (3-minute interval)
@@ -74,6 +75,40 @@ type LongerTermData struct {
 	AverageVolume float64
 	MACDValues    []float64
 	RSI14Values   []float64
+}
+
+// PreComputedSignals holds code-computed market signals for a single symbol.
+// These are presented to AI as raw facts, not as scored conclusions.
+type PreComputedSignals struct {
+	// Consolidation detection
+	IsConsolidating    bool   `json:"is_consolidating"`    // Bollinger width < threshold
+	ConsolidationScore int    `json:"consolidation_score"` // 0-2: how tight the range
+	ConsolidationLabel string `json:"consolidation_label"` // "tight", "moderate", "none"
+
+	// Volatility regime
+	VolatilityRegime string  `json:"volatility_regime"` // "low", "normal", "high", "extreme"
+	ATRPercentile    float64 `json:"atr_percentile"`    // current ATR vs historical ratio
+
+	// Recent sharp move
+	HasRecentSharpMove bool    `json:"has_recent_sharp_move"`
+	SharpMovePct       float64 `json:"sharp_move_pct"`
+	SharpMoveDirection string  `json:"sharp_move_direction"` // "up", "down", "none"
+
+	// Volume anomaly
+	VolumeAnomaly bool    `json:"volume_anomaly"` // volume > 2x 20-period average
+	VolumeRatio   float64 `json:"volume_ratio"`   // current volume vs average
+
+	// Multi-timeframe bias (raw, not scored)
+	TF4hBias  string  `json:"tf_4h_bias"`  // "bullish", "bearish", "lean_bullish", "lean_bearish", "neutral"
+	TF1hBias  string  `json:"tf_1h_bias"`  //
+	TF15mBias string  `json:"tf_15m_bias"` //
+	TF4hMACD  float64 `json:"tf_4h_macd"`
+	TF1hMACD  float64 `json:"tf_1h_macd"`
+	TF15mMACD float64 `json:"tf_15m_macd"`
+
+	// OI context
+	OIChangePct      float64 `json:"oi_change_pct"`      // OI delta % if available
+	PriceOIAlignment string  `json:"price_oi_alignment"` // "price_up", "price_down", "price_up_oi_up", etc.
 }
 
 // Binance API response structure
@@ -118,6 +153,10 @@ type Ticker24hr struct {
 	PriceChangePercent string `json:"priceChangePercent"`
 	Volume             string `json:"volume"`
 	QuoteVolume        string `json:"quoteVolume"`
+	OpenPrice          string `json:"openPrice"`
+	HighPrice          string `json:"highPrice"`
+	LowPrice           string `json:"lowPrice"`
+	LastPrice          string `json:"lastPrice"`
 }
 
 // SymbolFeatures feature data structure
@@ -231,11 +270,11 @@ const (
 type GridDirection string
 
 const (
-	GridDirectionNeutral   GridDirection = "neutral"     // 50% buy + 50% sell
-	GridDirectionLong      GridDirection = "long"        // 100% buy
-	GridDirectionShort     GridDirection = "short"       // 100% sell
-	GridDirectionLongBias  GridDirection = "long_bias"   // 70% buy + 30% sell (default)
-	GridDirectionShortBias GridDirection = "short_bias"  // 30% buy + 70% sell (default)
+	GridDirectionNeutral   GridDirection = "neutral"    // 50% buy + 50% sell
+	GridDirectionLong      GridDirection = "long"       // 100% buy
+	GridDirectionShort     GridDirection = "short"      // 100% sell
+	GridDirectionLongBias  GridDirection = "long_bias"  // 70% buy + 30% sell (default)
+	GridDirectionShortBias GridDirection = "short_bias" // 30% buy + 70% sell (default)
 )
 
 // GetBuySellRatio returns the buy and sell ratio for this direction

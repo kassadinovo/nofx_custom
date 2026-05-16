@@ -24,6 +24,11 @@ type Claw402DataClient struct {
 	logger     mcp.Logger
 }
 
+// SetHTTPClient overrides the default HTTP client (useful for custom timeouts).
+func (c *Claw402DataClient) SetHTTPClient(client *http.Client) {
+	c.httpClient = client
+}
+
 // NewClaw402DataClient creates a client that routes nofxos requests through claw402.
 // privateKeyHex is the wallet private key (0x-prefixed hex string).
 func NewClaw402DataClient(claw402URL, privateKeyHex string, logger mcp.Logger) (*Claw402DataClient, error) {

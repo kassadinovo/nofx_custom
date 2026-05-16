@@ -20,11 +20,12 @@ export interface TelegramConfig {
 
 export interface Exchange {
   id: string                     // UUID (empty for supported exchange templates)
-  exchange_type: string          // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
+  exchange_type: string          // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter", "simulation"
   account_name: string           // User-defined account name
   name: string                   // Display name
-  type: 'cex' | 'dex'
+  type: 'cex' | 'dex' | 'sim'
   enabled: boolean
+  simulation_balance?: number    // Simulation exchange balance
   has_api_key?: boolean
   has_secret_key?: boolean
   has_passphrase?: boolean
@@ -95,6 +96,7 @@ export interface CreateTraderRequest {
   name: string
   ai_model_id: string
   exchange_id: string
+  is_simulation?: boolean // 模拟交易模式，无需交易所凭证
   strategy_id?: string // 策略ID（新版，使用保存的策略配置）
   initial_balance?: number // 可选：创建时由后端自动获取，编辑时可手动更新
   scan_interval_minutes?: number

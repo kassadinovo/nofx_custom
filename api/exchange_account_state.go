@@ -174,6 +174,16 @@ func probeExchangeAccountState(exchangeCfg *store.Exchange, userID string) Excha
 		state.ErrorMessage = message
 		return state
 	}
+	if tempTrader == nil {
+		state.Status = exchangeAccountStatusOK
+		// For simulation exchanges, return the stored balance
+		if exchangeCfg.ExchangeType == store.ExchangeTypeSimulation && exchangeCfg.SimulationBalance > 0 {
+			state.TotalEquity = exchangeCfg.SimulationBalance
+			state.AvailableBalance = exchangeCfg.SimulationBalance
+			state.DisplayBalance = formatDisplayBalance(exchangeCfg.SimulationBalance, state.Asset)
+		}
+		return state
+	}
 
 	balanceInfo, err := tempTrader.GetBalance()
 	if err != nil {
@@ -245,6 +255,8 @@ func buildExchangeProbeTrader(exchangeCfg *store.Exchange, userID string) (trade
 			exchangeCfg.Testnet,
 			exchangeCfg.HyperliquidUnifiedAcct,
 		)
+	case "simulation":
+		return nil, nil
 	case "aster":
 		return aster.NewAsterTrader(
 			exchangeCfg.AsterUser,
@@ -328,6 +340,8 @@ func missingExchangeCredentials(exchangeCfg *store.Exchange) (status string, cod
 		if exchangeCfg.APIKey == "" || exchangeCfg.SecretKey == "" || exchangeCfg.Passphrase == "" {
 			return exchangeAccountStatusMissingCredentials, "MISSING_REQUIRED_FIELDS", "API key, secret key, and passphrase are required", true
 		}
+	case "simulation":
+		// Simulation exchange has no credentials required
 	case "hyperliquid":
 		if exchangeCfg.APIKey == "" || exchangeCfg.HyperliquidWalletAddr == "" {
 			return exchangeAccountStatusMissingCredentials, "MISSING_REQUIRED_FIELDS", "Private key and wallet address are required", true

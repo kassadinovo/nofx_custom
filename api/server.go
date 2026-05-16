@@ -287,7 +287,7 @@ StrategyConfig fields:
   indicators.enable_oi_ranking: ALWAYS true, oi_ranking_duration:"1h", oi_ranking_limit:10
   indicators.enable_netflow_ranking: ALWAYS true, netflow_ranking_duration:"1h", netflow_ranking_limit:10
   indicators.enable_price_ranking: ALWAYS true, price_ranking_duration:"1h,4h,24h", price_ranking_limit:10
-  risk_control.max_positions: max simultaneous positions (1=single coin, 3=diversified, 5=wide)
+  risk_control.max_positions: max simultaneous positions (1=single coin, 5=diversified, 10=wide)
   risk_control.btc_eth_max_leverage: BTC/ETH leverage (conservative:3-5, moderate:5-10, aggressive:10-20)
   risk_control.altcoin_max_leverage: altcoin leverage (usually lower than BTC leverage)
   risk_control.btc_eth_max_position_value_ratio: max position size as multiple of equity (default 5)
@@ -323,6 +323,10 @@ After activating, create or update a trader with this strategy_id to apply it.`,
 				`Body: {"symbols":["BTCUSDT"],"timeframe":"1h","start_time":"2026-03-01T00:00:00Z","end_time":"2026-04-01T00:00:00Z","initial_balance":10000,"strategy_config":<StrategyConfig>,"sample_interval":3,"model":"deepseek"}
 				Returns: BacktestResult with equity_curve, trades, win_rate, max_drawdown, total_return_pct`,
 				s.RunBacktest)
+			s.routeWithSchema(protected, "POST", "/backtest/replay", "Run cycle replay backtest — re-run AI decisions from saved cycle snapshots using current code/prompt",
+				`Body: {"trader_id":"<EXACT trader_id from GET /api/my-traders>","from_cycle":<int>,"to_cycle":<int>,"initial_balance":<float, min 100>,"model":"<optional, default deepseek>"}
+				Returns: CycleReplayResult with total_cycles, match_count, match_rate, comparisons[] per cycle`,
+				s.RunCycleReplay)
 
 			// Data for specified trader (using query parameter ?trader_id=xxx)
 			// IMPORTANT: All ?trader_id= values must be the EXACT "trader_id" field from GET /api/my-traders
@@ -341,6 +345,10 @@ Returns: [{"symbol":"<string>","side":"long|short","size":<float>,"entry_price":
 			s.routeWithSchema(protected, "GET", "/positions/history", "Closed position history",
 				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>&limit=<int, default 20>`,
 				s.handlePositionHistory)
+			s.routeWithSchema(protected, "POST", "/positions/export-prompts", "Export selected position prompts as ZIP",
+				`Body: {"position_ids":[int]}
+Returns: application/zip containing {symbol}_{entry_time}_{exit_time}.txt files`,
+				s.handleExportPositionPrompts)
 			s.routeWithSchema(protected, "GET", "/trades", "Trade records",
 				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>&limit=<int, default 20>`,
 				s.handleTrades)

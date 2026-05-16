@@ -252,6 +252,31 @@ export interface GridRiskInfo {
   breakout_direction: string
 }
 
+// Cycle replay types
+export interface CycleReplayComparison {
+  cycle_number: number
+  timestamp: string
+  original_action: string
+  new_action: string
+  match: boolean
+  price: number
+  reasoning: string
+}
+
+export interface CycleReplayResult {
+  config: {
+    trader_id: string
+    from_cycle: number
+    to_cycle: number
+    initial_balance: number
+    model: string
+  }
+  total_cycles: number
+  match_count: number
+  match_rate: number
+  comparisons: CycleReplayComparison[]
+}
+
 // Backtest result types
 export interface BacktestTrade {
   id: number

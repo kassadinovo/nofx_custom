@@ -402,7 +402,7 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 
 // setBracketOrders places stop-loss and take-profit orders on the exchange when
 // bracket orders are enabled in the strategy config. Uses AI-provided values if
-// available, otherwise falls back to default percentages from config.
+// available, otherwise falls back to ATR-based dynamic stop or default percentages.
 func (at *AutoTrader) setBracketOrders(decision *kernel.Decision, positionSide string, quantity, entryPrice float64) {
 	rc := at.config.StrategyConfig.RiskControl
 	if !rc.EnableBracketOrders {
@@ -411,11 +411,34 @@ func (at *AutoTrader) setBracketOrders(decision *kernel.Decision, positionSide s
 
 	// Determine stop-loss price
 	stopLossPrice := decision.StopLoss
-	if stopLossPrice <= 0 && rc.DefaultStopLossPct > 0 {
-		if positionSide == "LONG" {
-			stopLossPrice = entryPrice * (1 - rc.DefaultStopLossPct)
-		} else {
-			stopLossPrice = entryPrice * (1 + rc.DefaultStopLossPct)
+	if stopLossPrice <= 0 {
+		// ATR14(15M) dynamic stop (code-level, AI does not compute this)
+		if md, err := market.GetWithTimeframes(decision.Symbol, []string{"15m"}, "15m", 20); err == nil {
+			if td, ok := md.TimeframeData["15m"]; ok && td.ATR14 > 0 && entryPrice > 0 {
+				atrStopPct := (td.ATR14 / entryPrice) * 1.5
+				// Clamp to [0.75%, 3.0%]
+				if atrStopPct < 0.0075 {
+					atrStopPct = 0.0075
+				}
+				if atrStopPct > 0.03 {
+					atrStopPct = 0.03
+				}
+				if positionSide == "LONG" {
+					stopLossPrice = entryPrice * (1 - atrStopPct)
+				} else {
+					stopLossPrice = entryPrice * (1 + atrStopPct)
+				}
+				at.logInfof("📐 ATR stop on %s: ATR14=%.4f ratio=%.2f%% clamped=[0.75%%,3.0%%] → SL=%.4f",
+					decision.Symbol, td.ATR14, atrStopPct*100, stopLossPrice)
+			}
+		}
+		// Fallback to default percentage if ATR not available
+		if stopLossPrice <= 0 && rc.DefaultStopLossPct > 0 {
+			if positionSide == "LONG" {
+				stopLossPrice = entryPrice * (1 - rc.DefaultStopLossPct)
+			} else {
+				stopLossPrice = entryPrice * (1 + rc.DefaultStopLossPct)
+			}
 		}
 	}
 

@@ -277,6 +277,26 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 	var actualQty = quantity
 	var fee float64
 
+	// Simulation exchange: orders are immediately filled with known values.
+	// Skip polling and record directly using the order result data.
+	if at.exchange == "simulation" {
+		if p, ok := orderResult["price"].(float64); ok && p > 0 {
+			actualPrice = p
+		}
+		if q, ok := orderResult["qty"].(float64); ok && q > 0 {
+			actualQty = q
+		}
+		if f, ok := orderResult["fee"].(float64); ok {
+			fee = f
+		}
+		if orderID == "" {
+			orderID = fmt.Sprintf("sim_%s_%d", symbol, time.Now().UnixMilli())
+		}
+		logger.Infof("  📝 Simulation order recorded: %s [%s] %s @ %.4f qty=%.6f fee=%.6f", orderID, action, symbol, actualPrice, actualQty, fee)
+		at.recordPositionChange(orderID, market.Normalize(symbol), positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee)
+		return
+	}
+
 	// Exchanges with OrderSync: Skip immediate order recording, let OrderSync handle it
 	// This ensures accurate data from GetTrades API and avoids duplicate records
 	switch at.exchange {

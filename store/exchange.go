@@ -37,6 +37,7 @@ type Exchange struct {
 	LighterPrivateKey       crypto.EncryptedString `gorm:"column:lighter_private_key;default:''" json:"lighterPrivateKey"`
 	LighterAPIKeyPrivateKey crypto.EncryptedString `gorm:"column:lighter_api_key_private_key;default:''" json:"lighterAPIKeyPrivateKey"`
 	LighterAPIKeyIndex      int                    `gorm:"column:lighter_api_key_index;default:0" json:"lighterAPIKeyIndex"`
+	SimulationBalance       float64                `gorm:"column:simulation_balance;default:0" json:"simulation_balance"`
 	CreatedAt               time.Time              `json:"created_at"`
 	UpdatedAt               time.Time              `json:"updated_at"`
 }
@@ -186,7 +187,8 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 	apiKey, secretKey, passphrase string, testnet bool,
 	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
 	asterUser, asterSigner, asterPrivateKey,
-	lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) (string, error) {
+	lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int,
+	simulationBalance float64) (string, error) {
 
 	id := uuid.New().String()
 	name, typ := getExchangeNameAndType(exchangeType)
@@ -219,6 +221,7 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 		LighterPrivateKey:       crypto.EncryptedString(lighterPrivateKey),
 		LighterAPIKeyPrivateKey: crypto.EncryptedString(lighterApiKeyPrivateKey),
 		LighterAPIKeyIndex:      lighterApiKeyIndex,
+		SimulationBalance:       simulationBalance,
 	}
 
 	if err := s.db.Create(exchange).Error; err != nil {
@@ -230,7 +233,8 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 // Update updates exchange configuration by UUID
 func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKey, passphrase string, testnet bool,
 	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
-	asterUser, asterSigner, asterPrivateKey, lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) error {
+	asterUser, asterSigner, asterPrivateKey, lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int,
+	simulationBalance float64) error {
 
 	logger.Debugf("🔧 ExchangeStore.Update: userID=%s, id=%s, enabled=%v", userID, id, enabled)
 
@@ -244,6 +248,12 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 		"lighter_wallet_addr":         lighterWalletAddr,
 		"lighter_api_key_index":       lighterApiKeyIndex,
 		"updated_at":                  time.Now().UTC(),
+	}
+
+	// Only update simulation_balance when explicitly provided (non-zero),
+	// otherwise editing other exchange fields would reset the balance to 0
+	if simulationBalance != 0 {
+		updates["simulation_balance"] = simulationBalance
 	}
 
 	// Only update encrypted fields if not empty
@@ -293,6 +303,23 @@ func (s *ExchangeStore) UpdateAccountName(userID, id, accountName string) error 
 	return nil
 }
 
+// UpdateSimulationBalance updates the simulation balance for an exchange account
+func (s *ExchangeStore) UpdateSimulationBalance(userID, id string, balance float64) error {
+	result := s.db.Model(&Exchange{}).
+		Where("id = ? AND user_id = ?", id, userID).
+		Updates(map[string]interface{}{
+			"simulation_balance": balance,
+			"updated_at":         time.Now().UTC(),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("exchange not found: id=%s, userID=%s", id, userID)
+	}
+	return nil
+}
+
 // Delete deletes an exchange account
 func (s *ExchangeStore) Delete(userID, id string) error {
 	result := s.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Exchange{})
@@ -315,7 +342,7 @@ func (s *ExchangeStore) CreateLegacy(userID, id, name, typ string, enabled bool,
 	if id == "binance" || id == "bybit" || id == "okx" || id == "bitget" || id == "hyperliquid" || id == "aster" || id == "lighter" {
 		_, err := s.Create(userID, id, "Default", enabled, apiKey, secretKey, "", testnet,
 			hyperliquidWalletAddr, true, // Default to Unified Account mode
-			asterUser, asterSigner, asterPrivateKey, "", "", "", 0)
+			asterUser, asterSigner, asterPrivateKey, "", "", "", 0, 0)
 		return err
 	}
 
@@ -333,6 +360,7 @@ func (s *ExchangeStore) CreateLegacy(userID, id, name, typ string, enabled bool,
 		AsterUser:             asterUser,
 		AsterSigner:           asterSigner,
 		AsterPrivateKey:       crypto.EncryptedString(asterPrivateKey),
+		SimulationBalance:       0,
 	}
 	return s.db.Where("id = ?", id).FirstOrCreate(exchange).Error
 }

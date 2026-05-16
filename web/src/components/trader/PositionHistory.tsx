@@ -5,6 +5,7 @@ import { t, type Language } from '../../i18n/translations'
 import { MetricTooltip } from '../common/MetricTooltip'
 import { formatPrice, formatQuantity } from '../../utils/format'
 import { NofxSelect } from '../ui/select'
+import { Download } from 'lucide-react'
 import type {
   HistoricalPosition,
   TraderStats,
@@ -230,7 +231,15 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
 }
 
 // Position Row Component
-function PositionRow({ position }: { position: HistoricalPosition }) {
+function PositionRow({
+  position,
+  selected,
+  onToggle,
+}: {
+  position: HistoricalPosition
+  selected: boolean
+  onToggle: () => void
+}) {
   const side = position.side || ''
   const isLong = side.toUpperCase() === 'LONG'
   const realizedPnl = position.realized_pnl || 0
@@ -263,6 +272,17 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
       className="transition-all duration-200 hover:bg-white/5"
       style={{ borderBottom: '1px solid #2B3139' }}
     >
+      {/* Checkbox */}
+      <td className="py-3 px-4 text-center">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggle}
+          className="cursor-pointer"
+          style={{ accentColor: '#F0B90B' }}
+        />
+      </td>
+
       {/* Symbol */}
       <td className="py-3 px-4">
         <div className="flex items-center gap-2">
@@ -353,6 +373,10 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
   const [sortBy, setSortBy] = useState<'time' | 'pnl' | 'pnl_pct'>('time')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
+  // Export state
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [exporting, setExporting] = useState(false)
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -368,6 +392,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
         setStats(data.stats)
         setSymbolStats(data.symbol_stats || [])
         setDirectionStats(data.direction_stats || [])
+        setSelectedIds(new Set())
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load history')
       } finally {
@@ -731,6 +756,39 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
               }}
             />
           </div>
+
+          {/* Export button */}
+          <button
+            onClick={async () => {
+              if (selectedIds.size === 0) return
+              setExporting(true)
+              try {
+                const blob = await api.exportPositionPrompts(Array.from(selectedIds))
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = 'position-prompts.zip'
+                document.body.appendChild(a)
+                a.click()
+                document.body.removeChild(a)
+                URL.revokeObjectURL(url)
+              } catch (err) {
+                alert(err instanceof Error ? err.message : '导出失败')
+              } finally {
+                setExporting(false)
+              }
+            }}
+            disabled={selectedIds.size === 0 || exporting}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{
+              background: selectedIds.size > 0 ? '#F0B90B' : '#2B3139',
+              color: selectedIds.size > 0 ? '#0B0E11' : '#848E9C',
+            }}
+            title={language === 'zh' ? '导出选中仓位的 Prompt' : 'Export selected position prompts'}
+          >
+            <Download size={14} />
+            {language === 'zh' ? '导出 Prompt' : 'Export'}
+          </button>
         </div>
 
         {/* Table */}
@@ -738,6 +796,28 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
           <table className="w-full">
             <thead>
               <tr style={{ background: '#0B0E11' }}>
+                <th className="py-3 px-4 text-center">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredPositions.length > 0 &&
+                      filteredPositions.every((p) => selectedIds.has(p.id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        const next = new Set(selectedIds)
+                        filteredPositions.forEach((p) => next.add(p.id))
+                        setSelectedIds(next)
+                      } else {
+                        const next = new Set(selectedIds)
+                        filteredPositions.forEach((p) => next.delete(p.id))
+                        setSelectedIds(next)
+                      }
+                    }}
+                    className="cursor-pointer"
+                    style={{ accentColor: '#F0B90B' }}
+                  />
+                </th>
                 <th
                   className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider"
                   style={{ color: '#848E9C' }}
@@ -796,7 +876,20 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             </thead>
             <tbody>
               {filteredPositions.map((position) => (
-                <PositionRow key={position.id} position={position} />
+                <PositionRow
+                  key={position.id}
+                  position={position}
+                  selected={selectedIds.has(position.id)}
+                  onToggle={() => {
+                    const next = new Set(selectedIds)
+                    if (next.has(position.id)) {
+                      next.delete(position.id)
+                    } else {
+                      next.add(position.id)
+                    }
+                    setSelectedIds(next)
+                  }}
+                />
               ))}
             </tbody>
           </table>

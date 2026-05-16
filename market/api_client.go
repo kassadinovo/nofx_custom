@@ -24,6 +24,12 @@ func (c *APIClient) Client() *http.Client {
 	return c.client
 }
 
+// GetRaw performs a GET request to the given URL and returns the raw response.
+// Caller is responsible for closing the response body.
+func (c *APIClient) GetRaw(url string) (*http.Response, error) {
+	return c.client.Get(url)
+}
+
 func NewAPIClient() *APIClient {
 	client := &http.Client{
 		Timeout: 30 * time.Second,

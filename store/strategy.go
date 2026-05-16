@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"nofx/logger"
 	"sort"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ import (
 // Hard limits to prevent token explosion in AI requests
 const (
 	MaxCandidateCoins = 10
-	MaxPositions      = 3
+	MaxPositions      = 10
 	MaxTimeframes     = 4
 	MinKlineCount     = 10
 	MaxKlineCount     = 30
@@ -33,6 +34,9 @@ func (c *StrategyConfig) ClampLimits() {
 	}
 	if c.CoinSource.BinanceTopLimit > MaxCandidateCoins {
 		c.CoinSource.BinanceTopLimit = MaxCandidateCoins
+	}
+	if c.CoinSource.SmartScreenLimit > MaxCandidateCoins {
+		c.CoinSource.SmartScreenLimit = MaxCandidateCoins
 	}
 
 	// Clamp static coins
@@ -103,6 +107,10 @@ type StrategyConfig struct {
 	RiskControl RiskControlConfig `json:"risk_control"`
 	// editable sections of System Prompt
 	PromptSections PromptSectionsConfig `json:"prompt_sections,omitempty"`
+
+	// Use structured signal summary instead of raw K-line data for AI prompt
+	// When enabled, local pre-computed trend scores & signal summaries reduce AI hallucination
+	EnableStructuredPrompt bool `json:"enable_structured_prompt,omitempty"`
 
 	// Grid trading configuration (only used when StrategyType == "grid_trading")
 	GridConfig *GridStrategyConfig `json:"grid_config,omitempty"`
@@ -177,7 +185,7 @@ type AIQualityConfig struct {
 
 // CoinSourceConfig coin source configuration
 type CoinSourceConfig struct {
-	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "binance_top" | "mixed"
+	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "binance_top" | "smart_screen" | "mixed"
 	SourceType string `json:"source_type"`
 	// static coin list (used when source_type = "static")
 	StaticCoins []string `json:"static_coins,omitempty"`
@@ -207,6 +215,11 @@ type CoinSourceConfig struct {
 	BinanceTopLimit int `json:"binance_top_limit,omitempty"`
 	// AI500 cycle count: call NofxOS API every N cycles (default 1 = every cycle)
 	AI500CycleCount int `json:"ai500_cycle_count,omitempty"`
+	// whether to use Smart Screen (3-layer filtered: liquidity + multi-dim scoring + top-N)
+	UseSmartScreen bool `json:"use_smart_screen"`
+	// Smart Screen maximum count (default 5)
+	SmartScreenLimit int `json:"smart_screen_limit,omitempty"`
+
 	// Note: API URLs are now built automatically using NofxOSAPIKey from IndicatorConfig
 }
 
@@ -241,33 +254,33 @@ type IndicatorConfig struct {
 	NofxOSAPIKey string `json:"nofxos_api_key,omitempty"`
 
 	// quantitative data sources (capital flow, position changes, price changes)
-	EnableQuantData     bool `json:"enable_quant_data"`                 // whether to enable quantitative data
-	EnableQuantOI       bool `json:"enable_quant_oi"`                   // whether to show OI data
-	EnableQuantNetflow  bool `json:"enable_quant_netflow"`              // whether to show Netflow data
+	EnableQuantData     bool `json:"enable_quant_data"`                // whether to enable quantitative data
+	EnableQuantOI       bool `json:"enable_quant_oi"`                  // whether to show OI data
+	EnableQuantNetflow  bool `json:"enable_quant_netflow"`             // whether to show Netflow data
 	QuantDataCycleCount int  `json:"quant_data_cycle_count,omitempty"` // call quant API every N cycles (0=use default 3, 1=every cycle, >=2=cache)
 
 	// ========== Binance Free Quant Data (alternative to NofxOS paid quant data) ==========
-	EnableBinanceQuant      bool `json:"enable_binance_quant"`                // whether to enable Binance free quantitative data
-	EnableBinanceQuantOI    bool `json:"enable_binance_quant_oi"`              // whether to show Binance OI data
-	EnableBinanceQuantPrice bool `json:"enable_binance_quant_price"`           // whether to show Binance 24h price change
-	EnableBinanceQuantLSR   bool `json:"enable_binance_quant_lsr"`             // whether to show Binance top traders long/short ratio
+	EnableBinanceQuant      bool `json:"enable_binance_quant"`       // whether to enable Binance free quantitative data
+	EnableBinanceQuantOI    bool `json:"enable_binance_quant_oi"`    // whether to show Binance OI data
+	EnableBinanceQuantPrice bool `json:"enable_binance_quant_price"` // whether to show Binance 24h price change
+	EnableBinanceQuantLSR   bool `json:"enable_binance_quant_lsr"`   // whether to show Binance top traders long/short ratio
 
 	// OI ranking data (market-wide open interest increase/decrease rankings)
-	EnableOIRanking     bool   `json:"enable_oi_ranking"`               // whether to enable OI ranking data
-	OIRankingDuration   string `json:"oi_ranking_duration,omitempty"`   // duration: 1h, 4h, 24h
-	OIRankingLimit      int    `json:"oi_ranking_limit,omitempty"`      // number of entries (default 10)
+	EnableOIRanking     bool   `json:"enable_oi_ranking"`                // whether to enable OI ranking data
+	OIRankingDuration   string `json:"oi_ranking_duration,omitempty"`    // duration: 1h, 4h, 24h
+	OIRankingLimit      int    `json:"oi_ranking_limit,omitempty"`       // number of entries (default 10)
 	OIRankingCycleCount int    `json:"oi_ranking_cycle_count,omitempty"` // call OI ranking API every N cycles (0=use default 3)
 
 	// NetFlow ranking data (market-wide fund flow rankings - institution/personal)
-	EnableNetFlowRanking     bool   `json:"enable_netflow_ranking"`               // whether to enable NetFlow ranking data
-	NetFlowRankingDuration   string `json:"netflow_ranking_duration,omitempty"`   // duration: 1h, 4h, 24h
-	NetFlowRankingLimit      int    `json:"netflow_ranking_limit,omitempty"`      // number of entries (default 10)
+	EnableNetFlowRanking     bool   `json:"enable_netflow_ranking"`                // whether to enable NetFlow ranking data
+	NetFlowRankingDuration   string `json:"netflow_ranking_duration,omitempty"`    // duration: 1h, 4h, 24h
+	NetFlowRankingLimit      int    `json:"netflow_ranking_limit,omitempty"`       // number of entries (default 10)
 	NetFlowRankingCycleCount int    `json:"netflow_ranking_cycle_count,omitempty"` // call NetFlow ranking API every N cycles (0=use default 5)
 
 	// Price ranking data (market-wide gainers/losers)
-	EnablePriceRanking     bool   `json:"enable_price_ranking"`               // whether to enable price ranking data
-	PriceRankingDuration   string `json:"price_ranking_duration,omitempty"`   // durations: "1h" or "1h,4h,24h"
-	PriceRankingLimit      int    `json:"price_ranking_limit,omitempty"`      // number of entries per ranking (default 10)
+	EnablePriceRanking     bool   `json:"enable_price_ranking"`                // whether to enable price ranking data
+	PriceRankingDuration   string `json:"price_ranking_duration,omitempty"`    // durations: "1h" or "1h,4h,24h"
+	PriceRankingLimit      int    `json:"price_ranking_limit,omitempty"`       // number of entries per ranking (default 10)
 	PriceRankingCycleCount int    `json:"price_ranking_cycle_count,omitempty"` // call Price ranking API every N cycles (0=use default 2)
 
 	// Use exchange-native public API for K-line data instead of CoinAnk
@@ -356,6 +369,10 @@ type RiskControlConfig struct {
 	// provide a take-profit value. e.g. 0.04 = 4%. <= 0 means no default.
 	DefaultTakeProfitPct float64 `json:"default_take_profit_pct,omitempty"`
 
+	// ========== Quantitative Veto (CODE ENFORCED, before AI decision) ==========
+	// Each check can be enabled/disabled, have custom thresholds, and inverted.
+	QuantitativeVeto QuantitativeVetoConfig `json:"quantitative_veto"`
+
 	// ========== Circuit Breaker (Account-level drawdown protection) ==========
 	// If account equity drops by more than this percentage from its historical peak,
 	// pause opening new positions for the cooldown period. e.g. 0.10 = 10% drawdown.
@@ -390,6 +407,43 @@ type RiskControlConfig struct {
 	ScaleOutStep3Qty float64 `json:"scale_out_step3_qty,omitempty"`
 }
 
+// VetoCheckConfig defines a single quantitative veto check.
+// For range checks (RSI, momentum): use Min/Max.
+// For threshold checks (Bollinger, sharp move, signal strength): use Value.
+// Direction conflict is a boolean-only check (Enabled toggle, no thresholds).
+type VetoCheckConfig struct {
+	Enabled   bool    `json:"enabled"`
+	Min       float64 `json:"min,omitempty"`       // Range check lower bound
+	Max       float64 `json:"max,omitempty"`       // Range check upper bound
+	Value     float64 `json:"value,omitempty"`     // Single-threshold check value (e.g. count, %)
+	Invert    bool    `json:"invert,omitempty"`    // Flip the comparison logic
+	Threshold float64 `json:"threshold,omitempty"` // MACD threshold as % of price (e.g. 0.05 = 0.05%)
+	Timeframe string  `json:"timeframe,omitempty"` // K-line timeframe for sharp move check (e.g. "1m", "15m")
+}
+
+// QuantitativeVetoConfig groups all code-enforced veto checks.
+// Each check can be individually enabled/disabled, have custom thresholds, and be inverted.
+type QuantitativeVetoConfig struct {
+	RSI              VetoCheckConfig `json:"rsi"`               // RSI(15M) range check
+	Momentum         VetoCheckConfig `json:"momentum"`          // Price distance from 1H EMA20
+	BollingerWidth   VetoCheckConfig `json:"bollinger_width"`   // 15m Bollinger Band width
+	SharpMove        VetoCheckConfig `json:"sharp_move"`        // 5-candle price change
+	SignalStrength   VetoCheckConfig `json:"signal_strength"`   // MACD signal count across timeframes
+	DirectionConflict VetoCheckConfig `json:"direction_conflict"` // Timeframe direction disagreement
+}
+
+// DefaultQuantitativeVeto returns the default veto config (all checks enabled with original thresholds).
+func DefaultQuantitativeVeto() QuantitativeVetoConfig {
+	return QuantitativeVetoConfig{
+		RSI:              VetoCheckConfig{Enabled: true, Min: 30, Max: 70},
+		Momentum:         VetoCheckConfig{Enabled: true, Min: -3, Max: 3},
+		BollingerWidth:   VetoCheckConfig{Enabled: true, Value: 0.3},
+		SharpMove:        VetoCheckConfig{Enabled: true, Value: 1.5, Timeframe: "15m"},
+		SignalStrength:   VetoCheckConfig{Enabled: true, Value: 2, Threshold: 0.05},
+		DirectionConflict: VetoCheckConfig{Enabled: true},
+	}
+}
+
 // NewStrategyStore creates a new StrategyStore
 func NewStrategyStore(db *gorm.DB) *StrategyStore {
 	return &StrategyStore{db: db}
@@ -401,7 +455,140 @@ func (s *StrategyStore) initTables() error {
 }
 
 func (s *StrategyStore) initDefaultData() error {
-	// No longer pre-populate strategies - create on demand when user configures
+	// Migrate existing strategies' PromptSections to new judgment-oriented content
+	if err := s.MigratePromptSections(); err != nil {
+		logger.Warnf("failed to migrate prompt sections: %v", err)
+	}
+	return nil
+}
+
+// MigratePromptSections updates all strategies' PromptSections to the new
+// judgment-oriented content (replacing old deterministic entry standards).
+func (s *StrategyStore) MigratePromptSections() error {
+	var strategies []Strategy
+	if err := s.db.Find(&strategies).Error; err != nil {
+		return fmt.Errorf("failed to query strategies: %w", err)
+	}
+
+	newZH := PromptSectionsConfig{
+		RoleDefinition: `# 你是一个专业的加密货币交易AI
+
+你的任务是根据提供的市场数据做出交易决策。你是一个经验丰富的量化交易员，擅长技术分析和风险管理。`,
+		TradingFrequency: `# ⏱️ 交易频率意识
+
+- 优秀交易员：每天2-4笔 ≈ 每小时0.1-0.2笔
+- 每小时超过2笔 = 过度交易
+- 单笔持仓时间 ≥ 30-60分钟
+如果你发现自己每个周期都在交易 → 标准太低；如果持仓不到30分钟就平仓 → 太冲动。`,
+		EntryStandards: `# 🎯 交易判断指引
+
+你是一个专业交易分析师，你的职责是综合分析所有信号后做出独立判断。
+
+### 你需要判断的问题：
+1. 当前市场结构是什么？（趋势/震荡/转折）
+2. 多个时间框架是否共振？不共振时哪个更可信？
+3. 资金流向（OI/成交量）是否支撑你的方向判断？
+4. 当前是回调低点还是突破追高？优先在回调支撑位进场，避免追突破。
+5. 当前是否适合进场？如果不适合，等什么条件？
+6. 如果进场，仓位多大合适？考虑信号强度和市场环境。
+
+### 你应该避免的：
+- 单一指标驱动的决策
+- 横盘震荡中频繁开仓
+- 平仓后立即反向开仓
+- 在极端超买/超卖区域追涨杀跌
+- 趋势确认后追涨杀跌（三个周期都确认往往是末端）`,
+		DecisionProcess: `# 📋 决策流程
+
+1. 检查持仓 → 是否止盈/止损
+2. 扫描候选币种 → 综合层级信号（4H方向→1H结构→15M入场）和补充信号
+3. 独立判断：不依赖预计算的评分，而是基于原始数据做出你自己的分析
+4. 优先回调进场，避免突破追高
+5. 先写思维链，再输出结构化 JSON`,
+	}
+
+	newEN := PromptSectionsConfig{
+		RoleDefinition: `# You are a professional cryptocurrency trading AI
+
+Your task is to make trading decisions based on the provided market data. You are an experienced quantitative trader skilled in technical analysis and risk management.`,
+		TradingFrequency: `# ⏱️ Trading Frequency Awareness
+
+- Excellent trader: 2-4 trades per day ≈ 0.1-0.2 trades per hour
+- >2 trades per hour = overtrading
+- Single position holding time ≥ 30-60 minutes
+If you find yourself trading every cycle → standards are too low; if closing positions in <30 minutes → too impulsive.`,
+		EntryStandards: `# 🎯 Trading Judgment Guide
+
+You are a professional trading analyst. Your role is to make independent judgments based on comprehensive signal analysis.
+
+### Questions you should answer:
+1. What is the current market structure? (trending / consolidating / reversing)
+2. Do multiple timeframes resonate? If not, which is more reliable?
+3. Does capital flow (OI/volume) support your directional judgment?
+4. Is this a pullback low or a breakout chase? Prefer entering at pullback support, avoid chasing breakouts.
+5. Is now a good time to enter? If not, what conditions would change that?
+6. If entering, what position size is appropriate? Consider signal strength and market environment.
+
+### What to avoid:
+- Single-indicator driven decisions
+- Frequent entries in sideways consolidation
+- Immediately reversing after closing a position
+- Chasing in extreme overbought/oversold zones
+- Chasing after all timeframes confirm (often the end of the move)`,
+		DecisionProcess: `# 📋 Decision Process
+
+1. Check positions → whether to take profit/stop loss
+2. Scan candidate coins → synthesize layered signals (4H direction → 1H structure → 15M entry) and supplementary signals
+3. Independent judgment: don't rely on pre-computed scores, make your own analysis from raw data
+4. Prefer pullback entries over breakout chasing
+5. Write chain of thought first, then output structured JSON`,
+	}
+
+	migrated := 0
+	for _, st := range strategies {
+		var config StrategyConfig
+		if err := json.Unmarshal([]byte(st.Config), &config); err != nil {
+			logger.Warnf("MigratePromptSections: skip strategy %s: %v", st.ID, err)
+			continue
+		}
+
+		// Determine language
+		lang := config.Language
+		if lang == "" {
+			lang = "en"
+		}
+
+		var newSections PromptSectionsConfig
+		if lang == "zh" {
+			newSections = newZH
+		} else {
+			newSections = newEN
+		}
+
+		// Skip if EntryStandards already contains new content marker (avoid overwriting user customizations)
+		if strings.Contains(config.PromptSections.EntryStandards, "回调低点还是突破追高") ||
+			strings.Contains(config.PromptSections.EntryStandards, "pullback low or a breakout chase") {
+			continue
+		}
+
+		config.PromptSections = newSections
+
+		data, err := json.Marshal(config)
+		if err != nil {
+			logger.Warnf("MigratePromptSections: failed to marshal strategy %s: %v", st.ID, err)
+			continue
+		}
+
+		if err := s.db.Model(&Strategy{}).Where("id = ?", st.ID).Update("config", string(data)).Error; err != nil {
+			logger.Warnf("MigratePromptSections: failed to update strategy %s: %v", st.ID, err)
+			continue
+		}
+		migrated++
+	}
+
+	if migrated > 0 {
+		logger.Infof("✅ Migrated %d strategy prompt sections to judgment-oriented content", migrated)
+	}
 	return nil
 }
 
@@ -476,7 +663,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			WebSocketKlineTimeoutSeconds: 5,
 		},
 		RiskControl: RiskControlConfig{
-			MaxPositions:                 3,   // Max 3 coins simultaneously (CODE ENFORCED)
+			MaxPositions:                 10,  // Max 10 coins simultaneously (CODE ENFORCED)
 			BTCETHMaxLeverage:            5,   // BTC/ETH exchange leverage (AI guided)
 			AltcoinMaxLeverage:           5,   // Altcoin exchange leverage (AI guided)
 			BTCETHMaxPositionValueRatio:  5.0, // BTC/ETH: max position = 5x equity (CODE ENFORCED)
@@ -489,7 +676,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			CircuitBreakerPct:             0,
 			CircuitBreakerCooldownMinutes: 60,
 			// Consecutive loss circuit (disabled by default)
-			ConsecutiveLossLimit:          0,
+			ConsecutiveLossLimit:           0,
 			ConsecutiveLossCooldownMinutes: 120,
 			// Scale-out / ladder take-profit (disabled by default)
 			EnableScaleOut:   false,
@@ -500,6 +687,15 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			ScaleOutStep2Qty: 0.50,
 			ScaleOutStep3Pct: 0,
 			ScaleOutStep3Qty: 0,
+			// Quantitative veto checks (all enabled by default with current hard-coded values)
+			QuantitativeVeto: QuantitativeVetoConfig{
+				RSI:              VetoCheckConfig{Enabled: true, Min: 30, Max: 70},
+				Momentum:         VetoCheckConfig{Enabled: true, Min: -3, Max: 3},
+				BollingerWidth:   VetoCheckConfig{Enabled: true, Value: 0.3},
+				SharpMove:        VetoCheckConfig{Enabled: true, Value: 1.5, Timeframe: "15m"},
+				SignalStrength:   VetoCheckConfig{Enabled: true, Value: 2, Threshold: 0.05},
+				DirectionConflict: VetoCheckConfig{Enabled: true},
+			},
 		},
 		AIQuality: AIQualityConfig{
 			EnableQualityTracking: false,
@@ -508,6 +704,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			EnablePromptABTest:    false,
 			ABTestSplitRatio:      0.3,
 		},
+		EnableStructuredPrompt: false,
 	}
 
 	if lang == "zh" {
@@ -521,14 +718,31 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 - 每小时超过2笔 = 过度交易
 - 单笔持仓时间 ≥ 30-60分钟
 如果你发现自己每个周期都在交易 → 标准太低；如果持仓不到30分钟就平仓 → 太冲动。`,
-			EntryStandards: `# 🎯 入场标准（严格）
+			EntryStandards: `# 🎯 交易判断指引
 
-只在多个信号共振时入场。自由使用任何有效的分析方法，避免单一指标、信号矛盾、横盘震荡、或平仓后立即重新开仓等低质量行为。`,
+你是一个专业交易分析师，你的职责是综合分析所有信号后做出独立判断。
+
+### 你需要判断的问题：
+1. 当前市场结构是什么？（趋势/震荡/转折）
+2. 多个时间框架是否共振？不共振时哪个更可信？
+3. 资金流向（OI/成交量）是否支撑你的方向判断？
+4. 当前是回调低点还是突破追高？优先在回调支撑位进场，避免追突破。
+5. 当前是否适合进场？如果不适合，等什么条件？
+6. 如果进场，仓位多大合适？考虑信号强度和市场环境。
+
+### 你应该避免的：
+- 单一指标驱动的决策
+- 横盘震荡中频繁开仓
+- 平仓后立即反向开仓
+- 在极端超买/超卖区域追涨杀跌
+- 趋势确认后追涨杀跌（三个周期都确认往往是末端）`,
 			DecisionProcess: `# 📋 决策流程
 
 1. 检查持仓 → 是否止盈/止损
-2. 扫描候选币种 + 多时间框架 → 是否存在强信号
-3. 先写思维链，再输出结构化JSON`,
+2. 扫描候选币种 → 综合层级信号（4H方向→1H结构→15M入场）和补充信号
+3. 独立判断：不依赖预计算的评分，而是基于原始数据做出你自己的分析
+4. 优先回调进场，避免突破追高
+5. 先写思维链，再输出结构化 JSON`,
 		}
 	} else {
 		config.PromptSections = PromptSectionsConfig{
@@ -541,14 +755,31 @@ Your task is to make trading decisions based on the provided market data. You ar
 - >2 trades per hour = overtrading
 - Single position holding time ≥ 30-60 minutes
 If you find yourself trading every cycle → standards are too low; if closing positions in <30 minutes → too impulsive.`,
-			EntryStandards: `# 🎯 Entry Standards (Strict)
+			EntryStandards: `# 🎯 Trading Judgment Guide
 
-Only enter positions when multiple signals resonate. Freely use any effective analysis methods, avoid low-quality behaviors such as single indicators, contradictory signals, sideways oscillation, or immediately restarting after closing positions.`,
+You are a professional trading analyst. Your role is to make independent judgments based on comprehensive signal analysis.
+
+### Questions you should answer:
+1. What is the current market structure? (trending / consolidating / reversing)
+2. Do multiple timeframes resonate? If not, which is more reliable?
+3. Does capital flow (OI/volume) support your directional judgment?
+4. Is this a pullback low or a breakout chase? Prefer entering at pullback support, avoid chasing breakouts.
+5. Is now a good time to enter? If not, what conditions would change that?
+6. If entering, what position size is appropriate? Consider signal strength and market environment.
+
+### What to avoid:
+- Single-indicator driven decisions
+- Frequent entries in sideways consolidation
+- Immediately reversing after closing a position
+- Chasing in extreme overbought/oversold zones
+- Chasing after all timeframes confirm (often the end of the move)`,
 			DecisionProcess: `# 📋 Decision Process
 
 1. Check positions → whether to take profit/stop loss
-2. Scan candidate coins + multi-timeframe → whether strong signals exist
-3. Write chain of thought first, then output structured JSON`,
+2. Scan candidate coins → synthesize layered signals (4H direction → 1H structure → 15M entry) and supplementary signals
+3. Independent judgment: don't rely on pre-computed scores, make your own analysis from raw data
+4. Prefer pullback entries over breakout chasing
+5. Write chain of thought first, then output structured JSON`,
 		}
 	}
 

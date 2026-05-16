@@ -53,6 +53,7 @@ func (c *Client) GetPriceRanking(durations string, limit int) (*PriceRankingData
 	}
 
 	endpoint := fmt.Sprintf("/api/price/ranking?duration=%s&limit=%d", durations, limit)
+	log.Printf("📡 Price ranking request: %s", endpoint)
 
 	body, err := c.doRequest(endpoint)
 	if err != nil {
@@ -178,5 +179,64 @@ func formatPriceRankingEN(data *PriceRankingData) string {
 	}
 
 	sb.WriteString("**Key**: Big gain + Fund inflow + OI increase = Strong bullish | Big loss + Fund outflow + OI decrease = Strong bearish\n\n")
+	return sb.String()
+}
+
+// FormatPriceRankingSummaryForAI generates a compact per-coin price ranking summary for candidate coins only.
+func FormatPriceRankingSummaryForAI(data *PriceRankingData, candidateSymbols []string, lang Language) string {
+	if data == nil || len(data.Durations) == 0 || len(candidateSymbols) == 0 {
+		return ""
+	}
+
+	// Build lookup maps per duration
+	type priceEntry struct {
+		TopItem *PriceRankingItem
+		LowItem *PriceRankingItem
+	}
+	durationOrder := []string{"1h", "4h", "24h"}
+
+	var sb strings.Builder
+	if lang == LangChinese {
+		sb.WriteString("## 候选币涨跌摘要\n\n")
+	} else {
+		sb.WriteString("## Candidate Price Summary\n\n")
+	}
+
+	for _, sym := range candidateSymbols {
+		ns := NormalizeSymbol(sym)
+		var parts []string
+		for _, duration := range durationOrder {
+			dd, exists := data.Durations[duration]
+			if !exists || dd == nil {
+				continue
+			}
+			found := false
+			for i := range dd.Top {
+				if NormalizeSymbol(dd.Top[i].Symbol) == ns {
+					parts = append(parts, fmt.Sprintf("%s%+.2f%%", duration, dd.Top[i].PriceDelta*100))
+					found = true
+					break
+				}
+			}
+			if !found {
+				for i := range dd.Low {
+					if NormalizeSymbol(dd.Low[i].Symbol) == ns {
+						parts = append(parts, fmt.Sprintf("%s%+.2f%%", duration, dd.Low[i].PriceDelta*100))
+						found = true
+						break
+					}
+				}
+			}
+			if !found {
+				parts = append(parts, fmt.Sprintf("%s N/A", duration))
+			}
+		}
+		if lang == LangChinese {
+			sb.WriteString(fmt.Sprintf("- %s %s\n", sym, strings.Join(parts, " | ")))
+		} else {
+			sb.WriteString(fmt.Sprintf("- %s %s\n", sym, strings.Join(parts, " | ")))
+		}
+	}
+	sb.WriteString("\n")
 	return sb.String()
 }

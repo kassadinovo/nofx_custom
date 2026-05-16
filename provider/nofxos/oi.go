@@ -85,6 +85,7 @@ func (c *Client) GetOIRanking(duration string, limit int) (*OIRankingData, error
 
 func (c *Client) fetchOIRanking(rankType, duration string, limit int) ([]OIPosition, string, error) {
 	endpoint := fmt.Sprintf("/api/oi/%s-ranking?limit=%d&duration=%s", rankType, limit, duration)
+	log.Printf("📡 OI %s-ranking request: %s", rankType, endpoint)
 
 	body, err := c.doRequest(endpoint)
 	if err != nil {
@@ -234,4 +235,108 @@ func formatOIRankingEN(data *OIRankingData) string {
 
 	sb.WriteString("**Key**: OI up + Price up = Bulls dominant | OI up + Price down = Bears dominant | OI down + Price up = Short covering | OI down + Price down = Long liquidation\n\n")
 	return sb.String()
+}
+
+// FormatOIRankingSummaryForAI generates a compact per-coin OI summary for candidate coins only.
+// Instead of dumping the full ranking table, it looks up each candidate in the ranking data
+// and outputs a single line per coin.
+func FormatOIRankingSummaryForAI(data *OIRankingData, candidateSymbols []string, lang Language) string {
+	if data == nil || len(candidateSymbols) == 0 {
+		return ""
+	}
+
+	// Build separate lookup maps for top (increase) and low (decrease)
+	topLookup := make(map[string]*OIPosition, len(data.TopPositions))
+	for i := range data.TopPositions {
+		topLookup[NormalizeSymbol(data.TopPositions[i].Symbol)] = &data.TopPositions[i]
+	}
+	lowLookup := make(map[string]*OIPosition, len(data.LowPositions))
+	for i := range data.LowPositions {
+		lowLookup[NormalizeSymbol(data.LowPositions[i].Symbol)] = &data.LowPositions[i]
+	}
+
+	var sb strings.Builder
+	if lang == LangChinese {
+		sb.WriteString(fmt.Sprintf("## 候选币OI排名摘要 (%s)\n\n", data.Duration))
+		for _, sym := range candidateSymbols {
+			ns := NormalizeSymbol(sym)
+			topPos, inTop := topLookup[ns]
+			lowPos, inLow := lowLookup[ns]
+			switch {
+			case inTop && inLow:
+				interpretation := interpretOI_ZH(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d 持仓变化%s | 减少榜#%d 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue),
+					lowPos.Rank, formatValue(lowPos.OIDeltaValue),
+					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+			case inTop:
+				interpretation := interpretOI_ZH(topPos.OIDeltaPercent, topPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d | 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation))
+			case inLow:
+				interpretation := interpretOI_ZH(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 减少榜#%d | 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
+					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+			default:
+				sb.WriteString(fmt.Sprintf("- %s OI变化微小，未进入前100 → 中性信号\n", sym))
+			}
+		}
+	} else {
+		sb.WriteString(fmt.Sprintf("## Candidate OI Summary (%s)\n\n", data.Duration))
+		for _, sym := range candidateSymbols {
+			ns := NormalizeSymbol(sym)
+			topPos, inTop := topLookup[ns]
+			lowPos, inLow := lowLookup[ns]
+			switch {
+			case inTop && inLow:
+				interpretation := interpretOI_EN(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Increase#%d Change %s | Decrease#%d Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue),
+					lowPos.Rank, formatValue(lowPos.OIDeltaValue),
+					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+			case inTop:
+				interpretation := interpretOI_EN(topPos.OIDeltaPercent, topPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Increase#%d | Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation))
+			case inLow:
+				interpretation := interpretOI_EN(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Decrease#%d | Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
+					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+			default:
+				sb.WriteString(fmt.Sprintf("- %s OI change minimal, not in top 100 → neutral\n", sym))
+			}
+		}
+	}
+	sb.WriteString("\n")
+	return sb.String()
+}
+
+func interpretOI_ZH(oiDeltaPct, priceDeltaPct float64) string {
+	oiUp := oiDeltaPct >= 0
+	priceUp := priceDeltaPct >= 0
+	switch {
+	case oiUp && priceUp:
+		return "多头主导"
+	case oiUp && !priceUp:
+		return "空头主导"
+	case !oiUp && priceUp:
+		return "空头平仓"
+	default:
+		return "多头平仓"
+	}
+}
+
+func interpretOI_EN(oiDeltaPct, priceDeltaPct float64) string {
+	oiUp := oiDeltaPct >= 0
+	priceUp := priceDeltaPct >= 0
+	switch {
+	case oiUp && priceUp:
+		return "Bulls dominant"
+	case oiUp && !priceUp:
+		return "Bears dominant"
+	case !oiUp && priceUp:
+		return "Short covering"
+	default:
+		return "Long liquidation"
+	}
 }

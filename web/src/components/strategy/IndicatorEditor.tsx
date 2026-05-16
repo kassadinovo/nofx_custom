@@ -413,7 +413,7 @@ export function IndicatorEditor({
                         disabled={disabled}
                         className="w-14 px-2 py-1 rounded text-[10px]"
                         style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                        options={[5, 10, 15, 20, 30, 50, 100, 200, 300].map(n => ({ value: n, label: String(n) }))}
                       />
                     </div>
                     <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
@@ -487,7 +487,7 @@ export function IndicatorEditor({
                         disabled={disabled}
                         className="w-14 px-2 py-1 rounded text-[10px]"
                         style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                        options={[5, 10, 15, 20, 30, 50, 100, 200, 300].map(n => ({ value: n, label: String(n) }))}
                       />
                     </div>
                     <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
@@ -566,7 +566,7 @@ export function IndicatorEditor({
                         disabled={disabled}
                         className="w-14 px-2 py-1 rounded text-[10px]"
                         style={{ background: '#1E2329', border: '1px solid #2B3139', color: '#EAECEF' }}
-                        options={[5, 10, 15, 20].map(n => ({ value: n, label: String(n) }))}
+                        options={[5, 10, 15, 20, 30, 50, 100].map(n => ({ value: n, label: String(n) }))}
                       />
                     </div>
                     <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>

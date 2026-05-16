@@ -57,7 +57,7 @@ type AutoTraderConfig struct {
 	AIModel string // AI model: "qwen" or "deepseek"
 
 	// Trading platform selection
-	Exchange   string // Exchange type: "binance", "bybit", "okx", "bitget", "gate", "hyperliquid", "aster" or "lighter"
+	Exchange   string // Exchange type: "binance", "bybit", "okx", "bitget", "gate", "hyperliquid", "aster", "lighter", "indodax" or "simulation"
 	ExchangeID string // Exchange account UUID (for multi-account support)
 
 	// Binance API configuration
@@ -197,6 +197,11 @@ type AutoTrader struct {
 
 	// AI quality tracker: decision outcome scoring and prompt A/B testing
 	aiQualityTracker *aiQualityTracker
+
+	// Trend decay: position trend score history (symbol_side -> score)
+	positionTrendHistory map[string]int
+	positionTrendMutex   sync.Mutex
+
 }
 
 // NewAutoTrader creates an automatic trader
@@ -240,7 +245,8 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 
 	// Create client via registry (covers all registered providers)
 	if aiModel == "custom" {
-		mcpClient = mcp.New()
+		// Volcano Engine GLM-5.1 often exceeds 120s default timeout
+		mcpClient = mcp.NewClient(mcp.WithTimeout(300 * time.Second))
 	} else if aiModel == "" {
 		aiModel = "deepseek"
 		mcpClient = mcp.NewAIClientByProvider(aiModel)
@@ -332,8 +338,16 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	case "indodax":
 		logger.Infof("🏦 [%s] Using Indodax Spot trading", config.Name)
 		trader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+	case "simulation":
+		logger.Infof("🧪 [%s] Using Paper Trading (simulation)", config.Name)
+		trader = NewSimulationExchange(config.InitialBalance)
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
+	}
+
+	// For simulation mode, require initial balance to be set
+	if config.Exchange == "simulation" && config.InitialBalance <= 0 {
+		return nil, fmt.Errorf("simulation trader requires initial_balance > 0")
 	}
 
 	// Validate initial balance configuration, auto-fetch from exchange if 0
@@ -411,6 +425,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		monitorWg:             sync.WaitGroup{},
 		peakPnLCache:          make(map[string]float64),
 		peakPnLCacheMutex:     sync.RWMutex{},
+		positionTrendHistory:  make(map[string]int),
 		lastBalanceSyncTime:   time.Now(),
 		userID:                userID,
 		peakEquity:            config.InitialBalance,
@@ -520,6 +535,13 @@ func (at *AutoTrader) Run() error {
 			kucoinTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
 			at.logInfof("🔄 KuCoin order+position sync enabled (every 30s)")
 		}
+	}
+
+	// Start simulation price sync (updates P&L every 30s using real-time Binance prices)
+	if at.exchange == "simulation" {
+		at.monitorWg.Add(1)
+		go at.simulationPriceSync()
+		at.logInfof("📈 Simulation price sync enabled (every 30s)")
 	}
 
 	ticker := time.NewTicker(at.config.ScanInterval)

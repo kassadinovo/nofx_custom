@@ -43,6 +43,7 @@ import { GridConfigEditor, defaultGridConfig } from '../components/strategy/Grid
 import { TokenEstimateBar } from '../components/strategy/TokenEstimateBar'
 import { DeepVoidBackground } from '../components/common/DeepVoidBackground'
 import { t } from '../i18n/translations'
+import { structuredPrompt, ts } from '../i18n/strategy-translations'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
@@ -665,12 +666,40 @@ export function StrategyStudioPage() {
       title: tr('promptSections'),
       forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
-        <PromptSectionsEditor
-          config={editingConfig.prompt_sections}
-          onChange={(promptSections) => updateConfig('prompt_sections', promptSections)}
-          disabled={selectedStrategy?.is_default}
-          language={language}
-        />
+        <div>
+          <PromptSectionsEditor
+            config={editingConfig.prompt_sections}
+            onChange={(promptSections) => updateConfig('prompt_sections', promptSections)}
+            disabled={selectedStrategy?.is_default}
+            language={language}
+          />
+          <div
+            className="flex items-center justify-between p-2.5 rounded-lg cursor-pointer mt-4"
+            style={{ background: 'rgba(168, 85, 247, 0.05)', border: '1px solid rgba(168, 85, 247, 0.15)' }}
+            onClick={() => updateConfig('enable_structured_prompt', !editingConfig.enable_structured_prompt)}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(168, 85, 247, 0.1)' }}>
+                <Zap className="w-4 h-4" style={{ color: '#a855f7' }} />
+              </div>
+              <div>
+                <span className="text-sm font-medium" style={{ color: '#EAECEF' }}>
+                  {ts(structuredPrompt.enable, language)}
+                </span>
+                <p className="text-xs mt-0.5" style={{ color: '#848E9C' }}>
+                  {ts(structuredPrompt.desc, language)}
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={editingConfig.enable_structured_prompt || false}
+              onChange={(e) => updateConfig('enable_structured_prompt', e.target.checked)}
+              disabled={selectedStrategy?.is_default}
+              className="w-5 h-5 rounded accent-yellow-500"
+            />
+          </div>
+        </div>
       ),
     },
     {

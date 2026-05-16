@@ -1,11 +1,16 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"nofx/logger"
 	"nofx/market"
+	"nofx/store"
 
 	"github.com/gin-gonic/gin"
 )
@@ -166,6 +171,39 @@ func (s *Server) handlePositions(c *gin.Context) {
 
 	trader, err := s.traderManager.GetTrader(traderID)
 	if err != nil {
+		// Trader not running — for simulation, fall back to DB positions
+		if s.store != nil {
+			traderCfg, dbErr := s.store.Trader().GetByID(traderID)
+			if dbErr == nil {
+				exchangeCfg, exErr := s.store.Exchange().GetByID(traderCfg.UserID, traderCfg.ExchangeID)
+				if exErr == nil && exchangeCfg.ExchangeType == store.ExchangeTypeSimulation {
+					dbPositions, posErr := s.store.Position().GetOpenPositions(traderID)
+					if posErr != nil {
+						SafeInternalError(c, "Get positions", posErr)
+						return
+					}
+					result := make([]map[string]interface{}, 0, len(dbPositions))
+					for _, pos := range dbPositions {
+						qty := pos.Quantity
+						if pos.Side == "short" {
+							qty = -qty
+						}
+						result = append(result, map[string]interface{}{
+							"symbol":           pos.Symbol,
+							"side":             pos.Side,
+							"entryPrice":       pos.EntryPrice,
+							"markPrice":        pos.EntryPrice, // no live price when stopped
+							"positionAmt":      qty,
+							"unRealizedProfit": 0.0,
+							"liquidationPrice": 0.0,
+							"leverage":         float64(pos.Leverage),
+						})
+					}
+					c.JSON(http.StatusOK, result)
+					return
+				}
+			}
+		}
 		SafeNotFound(c, "Trader")
 		return
 	}
@@ -400,4 +438,112 @@ func (s *Server) handleOpenOrders(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, openOrders)
+}
+
+// handleExportPositionPrompts exports System Prompt, User Prompt and CoT for selected positions as a ZIP
+func (s *Server) handleExportPositionPrompts(c *gin.Context) {
+	var req struct {
+		PositionIDs []int64 `json:"position_ids" binding:"required,min=1"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		SafeBadRequest(c, "Invalid request: position_ids array required")
+		return
+	}
+
+	positions, err := s.store.Position().GetPositionsByIDs(req.PositionIDs)
+	if err != nil {
+		SafeInternalError(c, "Get positions", err)
+		return
+	}
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+
+	for _, pos := range positions {
+		if err := s.writePositionPromptZipEntry(zw, pos); err != nil {
+			logger.Infof("⚠️ Failed to write ZIP entry for position %d: %v", pos.ID, err)
+			continue
+		}
+	}
+
+	if err := zw.Close(); err != nil {
+		SafeInternalError(c, "Close ZIP writer", err)
+		return
+	}
+
+	c.Header("Content-Disposition", "attachment; filename=\"position-prompts.zip\"")
+	c.Data(http.StatusOK, "application/zip", buf.Bytes())
+}
+
+func (s *Server) writePositionPromptZipEntry(zw *zip.Writer, pos *store.TraderPosition) error {
+	entryTimeStr := time.UnixMilli(pos.EntryTime).Format("2006-01-02_15-04-05")
+	var exitTimeStr string
+	if pos.ExitTime > 0 {
+		exitTimeStr = time.UnixMilli(pos.ExitTime).Format("2006-01-02_15-04-05")
+	} else {
+		exitTimeStr = "OPEN"
+	}
+
+	filename := fmt.Sprintf("%s_%s_%s.txt", pos.Symbol, entryTimeStr, exitTimeStr)
+	w, err := zw.Create(filename)
+	if err != nil {
+		return err
+	}
+
+	var content bytes.Buffer
+	content.WriteString("========================================\n")
+	content.WriteString(fmt.Sprintf("币种: %s\n", pos.Symbol))
+	content.WriteString(fmt.Sprintf("方向: %s\n", pos.Side))
+	content.WriteString(fmt.Sprintf("开仓时间: %s\n", time.UnixMilli(pos.EntryTime).Format("2006-01-02 15:04:05")))
+	if pos.ExitTime > 0 {
+		content.WriteString(fmt.Sprintf("平仓时间: %s\n", time.UnixMilli(pos.ExitTime).Format("2006-01-02 15:04:05")))
+	} else {
+		content.WriteString("平仓时间: 未平仓\n")
+	}
+	content.WriteString("========================================\n\n")
+
+	// Open decision
+	openDecision, err := s.store.Decision().GetLatestDecisionBefore(pos.TraderID, time.UnixMilli(pos.EntryTime))
+	if err != nil {
+		logger.Infof("⚠️ Failed to get open decision for position %d: %v", pos.ID, err)
+	}
+	content.WriteString("【开仓 AI 决策】\n")
+	if openDecision != nil {
+		content.WriteString(fmt.Sprintf("决策时间: %s\n", openDecision.Timestamp.Format("2006-01-02 15:04:05")))
+		content.WriteString("\n--- System Prompt ---\n")
+		content.WriteString(openDecision.SystemPrompt)
+		content.WriteString("\n\n--- User Prompt ---\n")
+		content.WriteString(openDecision.InputPrompt)
+		content.WriteString("\n\n--- AI 思维链 (CoT) ---\n")
+		content.WriteString(openDecision.CoTTrace)
+	} else {
+		content.WriteString("未找到对应的 AI 决策记录。\n")
+	}
+	content.WriteString("\n\n========================================\n\n")
+
+	// Close decision
+	content.WriteString("【平仓 AI 决策】\n")
+	if pos.Status == "OPEN" {
+		content.WriteString("仓位尚未平仓，无平仓决策。\n")
+	} else if pos.ExitTime > 0 {
+		closeDecision, err := s.store.Decision().GetLatestDecisionBefore(pos.TraderID, time.UnixMilli(pos.ExitTime))
+		if err != nil {
+			logger.Infof("⚠️ Failed to get close decision for position %d: %v", pos.ID, err)
+		}
+		if closeDecision != nil {
+			content.WriteString(fmt.Sprintf("决策时间: %s\n", closeDecision.Timestamp.Format("2006-01-02 15:04:05")))
+			content.WriteString("\n--- System Prompt ---\n")
+			content.WriteString(closeDecision.SystemPrompt)
+			content.WriteString("\n\n--- User Prompt ---\n")
+			content.WriteString(closeDecision.InputPrompt)
+			content.WriteString("\n\n--- AI 思维链 (CoT) ---\n")
+			content.WriteString(closeDecision.CoTTrace)
+		} else {
+			content.WriteString(fmt.Sprintf("本次平仓可能由规则触发（close_reason=%s），未找到对应的 AI 决策记录。\n", pos.CloseReason))
+		}
+	}
+	content.WriteString("\n\n========================================\n")
+
+	_, err = w.Write(content.Bytes())
+	return err
 }

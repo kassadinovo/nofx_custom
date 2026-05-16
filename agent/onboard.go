@@ -461,7 +461,7 @@ func (a *Agent) saveSetupExchange(storeUserID string, state *SetupState) (string
 				false,
 				hlWallet, hlUnified,
 				"", "", "",
-				"", "", "", 0,
+				"", "", "", 0, 0,
 			); err != nil {
 				return "", err
 			}
@@ -478,7 +478,7 @@ func (a *Agent) saveSetupExchange(storeUserID string, state *SetupState) (string
 		false,
 		hlWallet, hlUnified,
 		"", "", "",
-		"", "", "", 0,
+		"", "", "", 0, 0,
 	)
 }
 

@@ -24,17 +24,18 @@ type ExchangeConfig struct {
 
 // SafeExchangeConfig Safe exchange configuration structure (does not contain sensitive information)
 type SafeExchangeConfig struct {
-	ID                    string `json:"id"`            // UUID
-	ExchangeType          string `json:"exchange_type"` // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
-	AccountName           string `json:"account_name"`  // User-defined account name
-	Name                  string `json:"name"`          // Display name
-	Type                  string `json:"type"`          // "cex" or "dex"
-	Enabled               bool   `json:"enabled"`
-	Testnet               bool   `json:"testnet,omitempty"`
-	HyperliquidWalletAddr string `json:"hyperliquidWalletAddr"` // Hyperliquid wallet address (not sensitive)
-	AsterUser             string `json:"asterUser"`             // Aster username (not sensitive)
-	AsterSigner           string `json:"asterSigner"`           // Aster signer (not sensitive)
-	LighterWalletAddr     string `json:"lighterWalletAddr"`     // LIGHTER wallet address (not sensitive)
+	ID                    string  `json:"id"`            // UUID
+	ExchangeType          string  `json:"exchange_type"` // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter", "simulation"
+	AccountName           string  `json:"account_name"`  // User-defined account name
+	Name                  string  `json:"name"`          // Display name
+	Type                  string  `json:"type"`          // "cex" or "dex" or "sim"
+	Enabled               bool    `json:"enabled"`
+	Testnet               bool    `json:"testnet,omitempty"`
+	SimulationBalance     float64 `json:"simulation_balance,omitempty"` // Simulation exchange balance
+	HyperliquidWalletAddr string  `json:"hyperliquidWalletAddr"`        // Hyperliquid wallet address (not sensitive)
+	AsterUser             string  `json:"asterUser"`                    // Aster username (not sensitive)
+	AsterSigner           string  `json:"asterSigner"`                  // Aster signer (not sensitive)
+	LighterWalletAddr     string  `json:"lighterWalletAddr"`            // LIGHTER wallet address (not sensitive)
 }
 
 type UpdateExchangeConfigRequest struct {
@@ -51,8 +52,9 @@ type UpdateExchangeConfigRequest struct {
 		AsterPrivateKey         string `json:"aster_private_key"`
 		LighterWalletAddr       string `json:"lighter_wallet_addr"`
 		LighterPrivateKey       string `json:"lighter_private_key"`
-		LighterAPIKeyPrivateKey string `json:"lighter_api_key_private_key"`
-		LighterAPIKeyIndex      int    `json:"lighter_api_key_index"`
+		LighterAPIKeyPrivateKey string  `json:"lighter_api_key_private_key"`
+		LighterAPIKeyIndex      int     `json:"lighter_api_key_index"`
+		SimulationBalance       float64 `json:"simulation_balance,omitempty"`
 	} `json:"exchanges"`
 }
 
@@ -74,6 +76,7 @@ type CreateExchangeRequest struct {
 	LighterPrivateKey       string `json:"lighter_private_key"`
 	LighterAPIKeyPrivateKey string `json:"lighter_api_key_private_key"`
 	LighterAPIKeyIndex      int    `json:"lighter_api_key_index"`
+	SimulationBalance       float64 `json:"simulation_balance,omitempty"`
 }
 
 // handleGetExchangeConfigs Get exchange configurations
@@ -106,6 +109,7 @@ func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 			Type:                  exchange.Type,
 			Enabled:               exchange.Enabled,
 			Testnet:               exchange.Testnet,
+			SimulationBalance:     exchange.SimulationBalance,
 			HyperliquidWalletAddr: exchange.HyperliquidWalletAddr,
 			AsterUser:             exchange.AsterUser,
 			AsterSigner:           exchange.AsterSigner,
@@ -185,7 +189,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			tradersToReload[t.ID] = true
 		}
 
-		err := s.store.Exchange().Update(userID, exchangeID, exchangeData.Enabled, exchangeData.APIKey, exchangeData.SecretKey, exchangeData.Passphrase, exchangeData.Testnet, exchangeData.HyperliquidWalletAddr, exchangeData.HyperliquidUnifiedAcct, exchangeData.AsterUser, exchangeData.AsterSigner, exchangeData.AsterPrivateKey, exchangeData.LighterWalletAddr, exchangeData.LighterPrivateKey, exchangeData.LighterAPIKeyPrivateKey, exchangeData.LighterAPIKeyIndex)
+		err := s.store.Exchange().Update(userID, exchangeID, exchangeData.Enabled, exchangeData.APIKey, exchangeData.SecretKey, exchangeData.Passphrase, exchangeData.Testnet, exchangeData.HyperliquidWalletAddr, exchangeData.HyperliquidUnifiedAcct, exchangeData.AsterUser, exchangeData.AsterSigner, exchangeData.AsterPrivateKey, exchangeData.LighterWalletAddr, exchangeData.LighterPrivateKey, exchangeData.LighterAPIKeyPrivateKey, exchangeData.LighterAPIKeyIndex, exchangeData.SimulationBalance)
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update exchange %s", exchangeID), err)
 			return
@@ -279,6 +283,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		req.HyperliquidWalletAddr, req.HyperliquidUnifiedAcct,
 		req.AsterUser, req.AsterSigner, req.AsterPrivateKey,
 		req.LighterWalletAddr, req.LighterPrivateKey, req.LighterAPIKeyPrivateKey, req.LighterAPIKeyIndex,
+		req.SimulationBalance,
 	)
 	if err != nil {
 		logger.Infof("❌ Failed to create exchange account: %v", err)

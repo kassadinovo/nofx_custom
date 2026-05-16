@@ -55,6 +55,8 @@ export interface StrategyConfig {
   ai_quality?: AIQualityConfig
   // Alternative custom prompt for A/B testing (variant B)
   custom_prompt_variant_b?: string
+  // Use structured signal summary instead of raw K-line data in prompts
+  enable_structured_prompt?: boolean
 }
 
 // Grid trading specific configuration
@@ -98,6 +100,7 @@ export interface CoinSourceConfig {
     | 'oi_top'
     | 'oi_low'
     | 'binance_top'
+    | 'smart_screen'
     | 'mixed'
   static_coins?: string[]
   excluded_coins?: string[] // 排除的币种列表
@@ -110,6 +113,8 @@ export interface CoinSourceConfig {
   oi_low_limit?: number
   use_binance_top?: boolean
   binance_top_limit?: number
+  use_smart_screen?: boolean
+  smart_screen_limit?: number
   // Note: API URLs are now built automatically using nofxos_api_key from IndicatorConfig
 }
 
@@ -224,6 +229,9 @@ export interface RiskControlConfig {
   default_stop_loss_pct?: number // Default SL % if AI doesn't provide one. <=0 = no default
   default_take_profit_pct?: number // Default TP % if AI doesn't provide one. <=0 = no default
 
+  // Quantitative Veto (CODE ENFORCED, configurable per check)
+  quantitative_veto?: QuantitativeVetoConfig
+
   // Circuit Breaker (Account-level drawdown protection)
   circuit_breaker_pct?: number // e.g. 0.10 = pause new positions at 10% drawdown from peak. <=0 = disabled
   circuit_breaker_cooldown_minutes?: number // Cooldown period after trigger. Default 60
@@ -241,6 +249,25 @@ export interface RiskControlConfig {
   scale_out_step2_qty?: number
   scale_out_step3_pct?: number
   scale_out_step3_qty?: number
+}
+
+export interface VetoCheckConfig {
+  enabled: boolean
+  min?: number       // Range check lower bound
+  max?: number       // Range check upper bound
+  value?: number     // Single-threshold check value
+  invert?: boolean
+  threshold?: number // MACD threshold as % of price (e.g. 0.05 = 0.05%)
+  timeframe?: string // K-line timeframe (e.g. "1m", "5m", "15m", "1h")
+}
+
+export interface QuantitativeVetoConfig {
+  rsi: VetoCheckConfig
+  momentum: VetoCheckConfig
+  bollinger_width: VetoCheckConfig
+  sharp_move: VetoCheckConfig
+  signal_strength: VetoCheckConfig
+  direction_conflict: VetoCheckConfig
 }
 
 // AI decision quality tracking and prompt A/B testing configuration

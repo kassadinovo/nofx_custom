@@ -31,6 +31,7 @@ interface FormState {
   trader_name: string
   ai_model: string
   exchange_id: string
+  is_simulation: boolean
   strategy_id: string
   is_cross_margin: boolean
   show_in_competition: boolean
@@ -63,6 +64,7 @@ export function TraderConfigModal({
     trader_name: '',
     ai_model: '',
     exchange_id: '',
+    is_simulation: false,
     strategy_id: '',
     is_cross_margin: true,
     show_in_competition: true,
@@ -105,6 +107,7 @@ export function TraderConfigModal({
     if (traderData) {
       setFormData({
         ...traderData,
+        is_simulation: false,
         strategy_id: traderData.strategy_id || '',
         reverse_operation: traderData.reverse_operation || false,
       })
@@ -113,6 +116,7 @@ export function TraderConfigModal({
         trader_name: '',
         ai_model: availableModels[0]?.id || '',
         exchange_id: availableExchanges[0]?.id || '',
+        is_simulation: false,
         strategy_id: '',
         is_cross_margin: true,
         show_in_competition: true,
@@ -148,7 +152,7 @@ export function TraderConfigModal({
   }
 
   const handleFetchCurrentBalance = async () => {
-    if (!isEditMode) {
+    if (!isEditMode && !formData.is_simulation) {
        setBalanceFetchError(t('fetchBalanceEditModeOnly', language))
       return
     }
@@ -164,7 +168,16 @@ export function TraderConfigModal({
     try {
       const result = await httpClient.get<ExchangeAccountStateResponse>('/api/exchanges/account-state')
 
-      const selectedState = result.data?.states?.[formData.exchange_id]
+      // For simulation, find the SIMULATION exchange by type (exchange_id is 'simulation' literal, not UUID)
+      let lookupId = formData.exchange_id
+      if (formData.is_simulation) {
+        const simExchange = availableExchanges.find(e => e.exchange_type === 'simulation')
+        if (simExchange) {
+          lookupId = simExchange.id
+        }
+      }
+
+      const selectedState = result.data?.states?.[lookupId]
       if (result.success && selectedState?.status === 'ok') {
         const currentBalance =
           selectedState.total_equity ??
@@ -197,7 +210,8 @@ export function TraderConfigModal({
       const saveData: CreateTraderRequest = {
         name: formData.trader_name,
         ai_model_id: formData.ai_model,
-        exchange_id: formData.exchange_id,
+        exchange_id: formData.is_simulation ? 'simulation' : formData.exchange_id,
+        is_simulation: formData.is_simulation,
         strategy_id: formData.strategy_id,
         is_cross_margin: formData.is_cross_margin,
         show_in_competition: formData.show_in_competition,
@@ -205,8 +219,10 @@ export function TraderConfigModal({
         scan_interval_minutes: formData.scan_interval_minutes,
       }
 
-      // 只在编辑模式时包含initial_balance
-      if (isEditMode && formData.initial_balance !== undefined) {
+      // 模拟模式或编辑模式时包含initial_balance
+      if (formData.is_simulation && formData.initial_balance !== undefined) {
+        saveData.initial_balance = formData.initial_balance
+      } else if (isEditMode && formData.initial_balance !== undefined) {
         saveData.initial_balance = formData.initial_balance
       }
 
@@ -297,6 +313,41 @@ export function TraderConfigModal({
                   />
                 </div>
                 <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm text-[#EAECEF]">
+                      {language === 'zh' ? '模拟交易' : 'Paper Trading'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalanceFetchError('')
+                        setFormData((prev) => ({
+                          ...prev,
+                          is_simulation: !prev.is_simulation,
+                          exchange_id: prev.is_simulation ? (availableExchanges[0]?.id || '') : 'simulation',
+                        }))
+                      }}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        formData.is_simulation ? 'bg-[#F0B90B]' : 'bg-[#2B3139]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          formData.is_simulation ? 'translate-x-[18px]' : 'translate-x-[2px]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  {formData.is_simulation && (
+                    <p className="text-xs text-[#F0B90B] mb-3">
+                      {language === 'zh'
+                        ? '模拟盘模式：无需交易所凭证，AI决策结果将执行模拟开仓/平仓，盈亏通过币安实时价格计算'
+                        : 'Paper trading: No exchange credentials needed. AI decisions execute simulated orders, P&L calculated via Binance real-time prices.'}
+                    </p>
+                  )}
+                </div>
+                {!formData.is_simulation && (
+                <div>
                   <label className="text-sm text-[#EAECEF] block mb-2">
                   {t('exchangeRequired', language)}
                   </label>
@@ -336,6 +387,7 @@ export function TraderConfigModal({
                     )
                   })()}
                 </div>
+                )}
               </div>
             </div>
           </div>
@@ -536,12 +588,14 @@ export function TraderConfigModal({
                 </p>
               </div>
 
-              {/* Initial Balance (Edit mode only) */}
-              {isEditMode && (
+              {/* Initial Balance (Edit mode or Simulation mode) */}
+              {(isEditMode || formData.is_simulation) && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-sm text-[#EAECEF]">
-                      {t('initialBalanceLabel', language)}
+                      {formData.is_simulation
+                        ? (language === 'zh' ? '初始资金 (USDT)' : 'Initial Balance (USDT)')
+                        : t('initialBalanceLabel', language)}
                     </label>
                     <button
                       type="button"
@@ -562,12 +616,20 @@ export function TraderConfigModal({
                       )
                     }
                     className="w-full px-3 py-2 bg-[#0B0E11] border border-[#2B3139] rounded text-[#EAECEF] focus:border-[#F0B90B] focus:outline-none"
-                    min="100"
+                    min={formData.is_simulation ? 100 : 0}
                     step="0.01"
                   />
+                  {formData.is_simulation ? (
+                    <p className="text-xs text-[#848E9C] mt-1">
+                      {language === 'zh'
+                        ? '从SIMULATION账户读取当前余额，或手动设置初始资金'
+                        : 'Fetch balance from SIMULATION account, or set initial capital manually'}
+                    </p>
+                  ) : (
                     <p className="text-xs text-[#848E9C] mt-1">
                       {t('balanceUpdateHint', language)}
-                  </p>
+                    </p>
+                  )}
                   {balanceFetchError && (
                     <p className="text-xs text-red-500 mt-1">
                       {balanceFetchError}
@@ -576,8 +638,8 @@ export function TraderConfigModal({
                 </div>
               )}
 
-              {/* Create mode info */}
-              {!isEditMode && (
+              {/* Create mode info (not simulation) */}
+              {!isEditMode && !formData.is_simulation && (
                 <div className="p-3 bg-[#1E2329] border border-[#2B3139] rounded flex items-center gap-2">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"

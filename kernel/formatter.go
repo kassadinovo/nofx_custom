@@ -89,13 +89,25 @@ func formatContextData(ctx *Context, lang Language) string {
 		}
 	}
 
-	// 7. OI ranking data (if available)
-	if ctx.OIRankingData != nil {
+	// 7. OI/NetFlow/Price ranking summaries for candidate coins (if available)
+	if ctx.OIRankingData != nil || ctx.NetFlowRankingData != nil || ctx.PriceRankingData != nil {
 		nofxosLang := nofxos.LangEnglish
 		if lang == LangChinese {
 			nofxosLang = nofxos.LangChinese
 		}
-		sb.WriteString(nofxos.FormatOIRankingForAI(ctx.OIRankingData, nofxosLang))
+		candidateSymbols := make([]string, len(ctx.CandidateCoins))
+		for i, c := range ctx.CandidateCoins {
+			candidateSymbols[i] = c.Symbol
+		}
+		if ctx.OIRankingData != nil && len(candidateSymbols) > 0 {
+			sb.WriteString(nofxos.FormatOIRankingSummaryForAI(ctx.OIRankingData, candidateSymbols, nofxosLang))
+		}
+		if ctx.NetFlowRankingData != nil && len(candidateSymbols) > 0 {
+			sb.WriteString(nofxos.FormatNetFlowRankingSummaryForAI(ctx.NetFlowRankingData, candidateSymbols, nofxosLang))
+		}
+		if ctx.PriceRankingData != nil && len(candidateSymbols) > 0 {
+			sb.WriteString(nofxos.FormatPriceRankingSummaryForAI(ctx.PriceRankingData, candidateSymbols, nofxosLang))
+		}
 	}
 
 	return sb.String()
@@ -195,27 +207,22 @@ func formatTradingStatsZH(stats *TradingStats) string {
 // formatRecentTradesZH formats recent trades (Chinese)
 func formatRecentTradesZH(orders []RecentOrder) string {
 	var sb strings.Builder
-	sb.WriteString("## 最近完成的交易\n\n")
+	sb.WriteString(fmt.Sprintf("## 近期已完成交易 (%d笔, 从近到远)\n\n", len(orders)))
 
 	for i, order := range orders {
-		// Determine profit or loss
 		profitOrLoss := "盈利"
 		if order.RealizedPnL < 0 {
 			profitOrLoss = "亏损"
 		}
 
-		sb.WriteString(fmt.Sprintf("%d. %s %s | 进场 %.4f 出场 %.4f | %s: %+.2f USDT (%+.2f%%) | %s → %s (%s)\n",
+		sb.WriteString(fmt.Sprintf("%d. %s %s %s %+.2f USDT 持仓 %s 平仓 %s\n",
 			i+1,
 			order.Symbol,
 			order.Side,
-			order.EntryPrice,
-			order.ExitPrice,
 			profitOrLoss,
 			order.RealizedPnL,
-			order.PnLPct,
-			order.EntryTime,
-			order.ExitTime,
 			order.HoldDuration,
+			formatTimeAgo(order.ExitTime),
 		))
 	}
 
@@ -356,7 +363,6 @@ func formatKlineDataZH(symbol string, tfData map[string]*market.TimeframeSeriesD
 	return sb.String()
 }
 
-
 // getOIInterpretationZH returns OI change interpretation (Chinese)
 func getOIInterpretationZH(oiChange, priceChange string) string {
 	if oiChange == "增加" && priceChange == "上涨" {
@@ -368,6 +374,44 @@ func getOIInterpretationZH(oiChange, priceChange string) string {
 	} else {
 		return OIInterpretation.OIDown_PriceDown.ZH
 	}
+}
+
+// formatTimeAgo converts an exit time string like "01-02 15:04 UTC" to a relative
+// time string like "42分钟前" or "2h08m前". Falls back to the original string on parse error.
+func formatTimeAgo(exitTime string) string {
+	if exitTime == "" {
+		return "未知"
+	}
+
+	now := time.Now().UTC()
+
+	// Parse exit time: "01-02 15:04 UTC"
+	exit, err := time.Parse("01-02 15:04 UTC", exitTime)
+	if err != nil {
+		return exitTime
+	}
+	// Infer year from current time
+	exit = exit.AddDate(now.Year(), 0, 0)
+	// Handle year boundary: if parsed time is in the future, it's from last year
+	if exit.After(now) {
+		exit = exit.AddDate(-1, 0, 0)
+	}
+
+	diff := now.Sub(exit)
+	if diff < 0 {
+		return exitTime
+	}
+
+	minutes := int(diff.Minutes())
+	if minutes < 60 {
+		return fmt.Sprintf("%d分钟前", minutes)
+	}
+	hours := minutes / 60
+	mins := minutes % 60
+	if mins == 0 {
+		return fmt.Sprintf("%dh前", hours)
+	}
+	return fmt.Sprintf("%dh%02dm前", hours, mins)
 }
 
 // ========== English Formatting Functions ==========
@@ -464,7 +508,7 @@ func formatTradingStatsEN(stats *TradingStats) string {
 // formatRecentTradesEN formats recent trades (English)
 func formatRecentTradesEN(orders []RecentOrder) string {
 	var sb strings.Builder
-	sb.WriteString("## Recent Completed Trades\n\n")
+	sb.WriteString(fmt.Sprintf("## Recent Completed Trades (%d, newest first)\n\n", len(orders)))
 
 	for i, order := range orders {
 		profitOrLoss := "Profit"
@@ -472,18 +516,14 @@ func formatRecentTradesEN(orders []RecentOrder) string {
 			profitOrLoss = "Loss"
 		}
 
-		sb.WriteString(fmt.Sprintf("%d. %s %s | Entry %.4f Exit %.4f | %s: %+.2f USDT (%+.2f%%) | %s → %s (%s)\n",
+		sb.WriteString(fmt.Sprintf("%d. %s %s %s %+.2f USDT held %s closed %s\n",
 			i+1,
 			order.Symbol,
 			order.Side,
-			order.EntryPrice,
-			order.ExitPrice,
 			profitOrLoss,
 			order.RealizedPnL,
-			order.PnLPct,
-			order.EntryTime,
-			order.ExitTime,
 			order.HoldDuration,
+			formatTimeAgo(order.ExitTime),
 		))
 	}
 
@@ -620,7 +660,6 @@ func formatKlineDataEN(symbol string, tfData map[string]*market.TimeframeSeriesD
 
 	return sb.String()
 }
-
 
 // getOIInterpretationEN returns OI change interpretation (English)
 func getOIInterpretationEN(oiChange, priceChange string) string {

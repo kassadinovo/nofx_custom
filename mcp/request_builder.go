@@ -275,7 +275,7 @@ func (b *RequestBuilder) MustBuild() *Request {
 // ForChat creates builder for chat (preset with reasonable parameters)
 func ForChat() *RequestBuilder {
 	temp := 0.7
-	tokens := 2000
+	tokens := 6000
 	return &RequestBuilder{
 		messages:    make([]Message, 0),
 		tools:       make([]Tool, 0),
@@ -287,7 +287,7 @@ func ForChat() *RequestBuilder {
 // ForCodeGeneration creates builder for code generation (low temperature, more deterministic)
 func ForCodeGeneration() *RequestBuilder {
 	temp := 0.2
-	tokens := 2000
+	tokens := 6000
 	topP := 0.1
 	return &RequestBuilder{
 		messages:    make([]Message, 0),

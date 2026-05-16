@@ -120,7 +120,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
 		// OI failure doesn't affect overall result, use default values
-		oiData = &OIData{Latest: 0, Average: 0}
+		oiData = &OIData{}
 	}
 
 	// Get Funding Rate
@@ -239,13 +239,13 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	currentRSI7 := calculateRSI(primaryKlines, 7)
 
 	// Calculate price changes
-	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60) // 1 hour
+	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)  // 1 hour
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
 
 	// Get OI data
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
-		oiData = &OIData{Latest: 0, Average: 0}
+		oiData = &OIData{}
 	}
 
 	// Get Funding Rate
@@ -334,7 +334,7 @@ func GetWithExchangeDirect(symbol, exchange string) (*Data, error) {
 
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
-		oiData = &OIData{Latest: 0, Average: 0}
+		oiData = &OIData{}
 	}
 
 	fundingRate, _ := getFundingRate(symbol)
@@ -439,7 +439,7 @@ func GetWithTimeframesDirect(symbol string, timeframes []string, primaryTimefram
 
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
-		oiData = &OIData{Latest: 0, Average: 0}
+		oiData = &OIData{}
 	}
 
 	fundingRate, _ := getFundingRate(symbol)
@@ -487,8 +487,7 @@ func getOpenInterestData(symbol string) (*OIData, error) {
 	oi, _ := strconv.ParseFloat(result.OpenInterest, 64)
 
 	return &OIData{
-		Latest:  oi,
-		Average: oi * 0.999, // Approximate average
+		Latest: oi,
 	}, nil
 }
 
@@ -557,11 +556,8 @@ func Format(data *Data) string {
 		data.Symbol))
 
 	if data.OpenInterest != nil {
-		// Format OI data with dynamic precision
 		oiLatestStr := formatPriceWithDynamicPrecision(data.OpenInterest.Latest)
-		oiAverageStr := formatPriceWithDynamicPrecision(data.OpenInterest.Average)
-		sb.WriteString(fmt.Sprintf("Open Interest: Latest: %s Average: %s\n\n",
-			oiLatestStr, oiAverageStr))
+		sb.WriteString(fmt.Sprintf("Open Interest: %s\n\n", oiLatestStr))
 	}
 
 	sb.WriteString(fmt.Sprintf("Funding Rate: %.2e\n\n", data.FundingRate))
@@ -823,7 +819,7 @@ func BuildDataFromKlines(symbol string, primary []Kline, longer []Kline) (*Data,
 		CurrentRSI7:       calculateRSI(primary, 7),
 		PriceChange1h:     priceChangeFromSeries(primary, time.Hour),
 		PriceChange4h:     priceChangeFromSeries(primary, 4*time.Hour),
-		OpenInterest:      &OIData{Latest: 0, Average: 0},
+		OpenInterest:      &OIData{},
 		FundingRate:       0,
 		IntradaySeries:    calculateIntradaySeries(primary),
 		LongerTermContext: nil,

@@ -695,6 +695,12 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		traderConfig.LighterAPIKeyPrivateKey = string(exchangeCfg.LighterAPIKeyPrivateKey)
 		traderConfig.LighterAPIKeyIndex = exchangeCfg.LighterAPIKeyIndex
 		traderConfig.LighterTestnet = exchangeCfg.Testnet
+	case "simulation":
+		// Simulation mode uses no API keys
+		// Always use exchange's SimulationBalance as source of truth
+		if exchangeCfg.SimulationBalance > 0 {
+			traderConfig.InitialBalance = exchangeCfg.SimulationBalance
+		}
 	case "indodax":
 		traderConfig.IndodaxAPIKey = string(exchangeCfg.APIKey)
 		traderConfig.IndodaxSecretKey = string(exchangeCfg.SecretKey)

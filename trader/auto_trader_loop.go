@@ -110,6 +110,9 @@ func (at *AutoTrader) runCycle() error {
 		at.logWarnf("⚠️ Hard stop enforcement error: %v", err)
 	}
 
+	// 5a. Enforce simulation SL/TP prices (SimTrader bracket orders are stored in-memory)
+	at.enforceSimulationSLTP()
+
 	// 5b. Check circuit breaker (account-level drawdown protection)
 	at.checkCircuitBreaker(ctx)
 
@@ -226,6 +229,9 @@ func (at *AutoTrader) runCycle() error {
 		at.logQualityReport()
 	}
 
+		// 4b. Trend decay check: force-close positions where trend has died
+		at.enforceTrendDecay(ctx)
+
 	// // 5. Print system prompt
 	// logger.Infof("\n" + strings.Repeat("=", 70))
 	// logger.Infof("📋 System prompt [template: %s]", at.systemPromptTemplate)
@@ -257,6 +263,36 @@ func (at *AutoTrader) runCycle() error {
 	// 8. Sort decisions: ensure close positions first, then open positions (prevent position stacking overflow)
 	sortedDecisions := sortDecisionsByPriority(aiDecision.Decisions)
 
+	// Collect all filter/veto reasons for execution_log
+	var filterReasons []string
+
+	// 8a. Trend alignment: adjust position sizes based on 24h direction
+	if ctx.BinanceQuantDataMap != nil {
+		for i, d := range sortedDecisions {
+			if d.Action == "open_long" || d.Action == "open_short" {
+				if bqData, ok := ctx.BinanceQuantDataMap[d.Symbol]; ok {
+					adjusted := at.applyTrendAlignment(d.PositionSizeUSD, d.Action, bqData.PriceChange24h)
+					if adjusted != d.PositionSizeUSD {
+						reason := fmt.Sprintf("📐 Trend alignment: %s %s %.2f→%.2f USDT (24h=%+.2f%%)",
+							d.Action, d.Symbol, d.PositionSizeUSD, adjusted, bqData.PriceChange24h)
+						at.logInfof("  %s", reason)
+						filterReasons = append(filterReasons, reason)
+						sortedDecisions[i].PositionSizeUSD = adjusted
+					}
+				}
+			}
+		}
+	}
+
+	// 8b. Quantitative veto: filter out decisions that fail code-level checks
+	// (signal strength, RSI, momentum, consolidation, sharp move cooldown)
+	if ctx.MarketDataMap != nil {
+		var vetoReasons []string
+		sortedDecisions, vetoReasons = at.applyQuantitativeVetoes(sortedDecisions, ctx.MarketDataMap)
+		filterReasons = append(filterReasons, vetoReasons...)
+	}
+
+
 	logger.Info("🔄 Execution order (optimized): Close positions first → Open positions later")
 	for i, d := range sortedDecisions {
 		logger.Infof("  [%d] %s %s", i+1, d.Symbol, d.Action)
@@ -277,7 +313,9 @@ func (at *AutoTrader) runCycle() error {
 		filtered := make([]kernel.Decision, 0)
 		for _, d := range sortedDecisions {
 			if d.Action == "open_long" || d.Action == "open_short" {
-				at.logWarnf("🛡️ Safe mode: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+				reason := fmt.Sprintf("🛡️ Safe mode: BLOCKED %s %s", d.Action, d.Symbol)
+				at.logWarnf("%s", reason)
+				filterReasons = append(filterReasons, reason)
 				continue
 			}
 			filtered = append(filtered, d)
@@ -293,7 +331,9 @@ func (at *AutoTrader) runCycle() error {
 		filtered := make([]kernel.Decision, 0)
 		for _, d := range sortedDecisions {
 			if d.Action == "open_long" || d.Action == "open_short" {
-				at.logWarnf("🔒 Circuit breaker: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+				reason := fmt.Sprintf("🔒 Circuit breaker: BLOCKED %s %s", d.Action, d.Symbol)
+				at.logWarnf("%s", reason)
+				filterReasons = append(filterReasons, reason)
 				continue
 			}
 			filtered = append(filtered, d)
@@ -309,7 +349,9 @@ func (at *AutoTrader) runCycle() error {
 		filtered := make([]kernel.Decision, 0)
 		for _, d := range sortedDecisions {
 			if d.Action == "open_long" || d.Action == "open_short" {
-				at.logWarnf("🔒 Consecutive loss circuit: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+				reason := fmt.Sprintf("🔒 Consecutive loss circuit: BLOCKED %s %s", d.Action, d.Symbol)
+				at.logWarnf("%s", reason)
+				filterReasons = append(filterReasons, reason)
 				continue
 			}
 			filtered = append(filtered, d)
@@ -318,6 +360,32 @@ func (at *AutoTrader) runCycle() error {
 		if len(sortedDecisions) == 0 {
 			at.logInfof("🔒 Consecutive loss circuit: all decisions were open positions, nothing to execute")
 		}
+	}
+
+		// Memory cooldown: prevent same-cycle flip (close then immediately open same symbol)
+		recentlyClosedInCycle := make(map[string]bool)
+		for _, d := range sortedDecisions {
+			if d.Action == "close_long" || d.Action == "close_short" {
+				recentlyClosedInCycle[d.Symbol] = true
+			}
+		}
+		if len(recentlyClosedInCycle) > 0 {
+			filtered := make([]kernel.Decision, 0, len(sortedDecisions))
+			for _, d := range sortedDecisions {
+				if (d.Action == "open_long" || d.Action == "open_short") && recentlyClosedInCycle[d.Symbol] {
+					reason := fmt.Sprintf("🔄 Memory cooldown: BLOCKED %s %s (same-cycle after close)", d.Action, d.Symbol)
+					at.logWarnf("%s", reason)
+					filterReasons = append(filterReasons, reason)
+					continue
+				}
+				filtered = append(filtered, d)
+			}
+			sortedDecisions = filtered
+		}
+
+	// Append all filter/veto reasons to execution_log
+	if len(filterReasons) > 0 {
+		record.ExecutionLog = append(record.ExecutionLog, filterReasons...)
 	}
 
 	// Execute decisions and record results
@@ -359,7 +427,13 @@ func (at *AutoTrader) runCycle() error {
 		record.Decisions = append(record.Decisions, actionRecord)
 	}
 
-	// 9. Save decision record
+	// 9. Save decision record with market data snapshot for replay
+	if ctx != nil && ctx.MarketDataMap != nil {
+		if snap, err := kernel.BuildCycleSnapshot(ctx); err == nil {
+			snapJSON, _ := json.Marshal(snap)
+			record.CycleSnapshot = string(snapJSON)
+		}
+	}
 	if err := at.saveDecision(record); err != nil {
 		at.logWarnf("⚠ Failed to save decision record: %v", err)
 	}
@@ -515,6 +589,9 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		} else {
 			candidateCoins = coins
 			logger.Infof("📋 [%s] Strategy engine fetched candidate coins: %d", at.name, len(candidateCoins))
+			for _, coin := range candidateCoins {
+				logger.Infof("   → %s (sources: %v)", coin.Symbol, coin.Sources)
+			}
 		}
 	}
 
@@ -662,6 +739,30 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		if ctx.OIRankingData != nil {
 			logger.Infof("📊 [%s] OI ranking data ready: %d top, %d low positions",
 				at.name, len(ctx.OIRankingData.TopPositions), len(ctx.OIRankingData.LowPositions))
+			// Merge full ranking data into OITopDataMap so per-coin lookups work for all ranked coins
+			if ctx.OITopDataMap == nil {
+				ctx.OITopDataMap = make(map[string]*kernel.OITopData)
+			}
+			for _, pos := range ctx.OIRankingData.TopPositions {
+				if _, exists := ctx.OITopDataMap[pos.Symbol]; !exists {
+					ctx.OITopDataMap[pos.Symbol] = &kernel.OITopData{
+						Rank:              pos.Rank,
+						OIDeltaPercent:    pos.OIDeltaPercent,
+						OIDeltaValue:      pos.OIDeltaValue,
+						PriceDeltaPercent: pos.PriceDeltaPercent,
+					}
+				}
+			}
+			for _, pos := range ctx.OIRankingData.LowPositions {
+				if _, exists := ctx.OITopDataMap[pos.Symbol]; !exists {
+					ctx.OITopDataMap[pos.Symbol] = &kernel.OITopData{
+						Rank:              pos.Rank,
+						OIDeltaPercent:    pos.OIDeltaPercent,
+						OIDeltaValue:      pos.OIDeltaValue,
+						PriceDeltaPercent: pos.PriceDeltaPercent,
+					}
+				}
+			}
 		}
 	}
 

@@ -19,6 +19,7 @@ type CreateTraderRequest struct {
 	Name                string  `json:"name" binding:"required"`
 	AIModelID           string  `json:"ai_model_id" binding:"required"`
 	ExchangeID          string  `json:"exchange_id" binding:"required"`
+	IsSimulation        bool    `json:"is_simulation,omitempty"`
 	StrategyID          string  `json:"strategy_id"` // Strategy ID (new version)
 	InitialBalance      float64 `json:"initial_balance"`
 	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
@@ -87,7 +88,7 @@ func missingExchangeFields(exchange *store.Exchange) []string {
 
 	var missing []string
 	switch exchange.ExchangeType {
-	case "binance", "bybit", "gate", "indodax":
+	case "binance", "bybit", "gate", "indodax", "simulation":
 		if exchange.APIKey == "" {
 			missing = append(missing, "API Key")
 		}
@@ -145,6 +146,33 @@ func mapStringPairs(kv ...string) map[string]string {
 	return params
 }
 
+// ensureSimulationExchange finds or creates a simulation exchange account for the user
+func (s *Server) ensureSimulationExchange(userID string, initialBalance float64) (string, error) {
+	exchanges, err := s.store.Exchange().List(userID)
+	if err != nil {
+		return "", fmt.Errorf("failed to list exchanges: %w", err)
+	}
+
+	for _, ex := range exchanges {
+		if ex.ExchangeType == store.ExchangeTypeSimulation {
+			// Update balance if provided
+			if initialBalance > 0 && ex.SimulationBalance != initialBalance {
+				_ = s.store.Exchange().UpdateSimulationBalance(userID, ex.ID, initialBalance)
+			}
+			return ex.ID, nil
+		}
+	}
+
+	// Create simulation exchange
+	id, err := s.store.Exchange().Create(userID, store.ExchangeTypeSimulation, "Paper Trading", true,
+		"", "", "", false, "", false, "", "", "", "", "", "", 0, initialBalance)
+	if err != nil {
+		return "", fmt.Errorf("failed to create simulation exchange: %w", err)
+	}
+	logger.Infof("✅ Created simulation exchange account (id=%s) for user %s", id, userID)
+	return id, nil
+}
+
 func validateExchangeForTraderCreation(exchange *store.Exchange) (string, string, map[string]string) {
 	if exchange == nil {
 		return formatTraderCreationError("还没有找到你选择的交易所账户", "请前往「设置 > 交易所配置」先添加一个可用账户，再回来创建机器人"),
@@ -169,7 +197,7 @@ func validateExchangeForTraderCreation(exchange *store.Exchange) (string, string
 	}
 
 	switch exchange.ExchangeType {
-	case "binance", "bybit", "okx", "bitget", "gate", "kucoin", "hyperliquid", "aster", "lighter", "indodax":
+	case "binance", "bybit", "okx", "bitget", "gate", "kucoin", "hyperliquid", "aster", "lighter", "indodax", "simulation":
 		return "", "", nil
 	default:
 		return formatTraderCreationError(
@@ -379,6 +407,24 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		}
 	}
 
+	// Handle simulation mode: auto-create exchange, skip balance probe
+	if req.IsSimulation {
+		simExchangeID, err := s.ensureSimulationExchange(userID, req.InitialBalance)
+		if err != nil {
+			SafeError(c, http.StatusInternalServerError,
+				formatTraderCreationError("无法创建模拟盘交易所账户", "请稍后重试"),
+				err,
+			)
+			return
+		}
+		req.ExchangeID = simExchangeID
+		// For simulation, read balance from exchange account
+		simExchange, getErr := s.store.Exchange().GetByID(userID, simExchangeID)
+		if getErr == nil && simExchange.SimulationBalance > 0 {
+			req.InitialBalance = simExchange.SimulationBalance
+		}
+	}
+
 	// Generate trader ID (use short UUID prefix for readability)
 	exchangeIDShort := req.ExchangeID
 	if len(exchangeIDShort) > 8 {
@@ -419,53 +465,55 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		scanIntervalMinutes = 3 // Default 3 minutes, not allowed to be less than 3
 	}
 
-	// Query exchange actual balance, override user input
-	actualBalance := req.InitialBalance // Default to use user input
-	exchanges, err := s.store.Exchange().List(userID)
-	if err != nil {
-		SafeError(c, http.StatusInternalServerError,
-			formatTraderCreationError("暂时无法读取你的交易所配置", "请稍后重试；如果问题持续，再检查本地服务是否正常"),
-			err,
-		)
-		return
-	}
-
-	// Find matching exchange configuration
-	var exchangeCfg *store.Exchange
-	for _, ex := range exchanges {
-		if ex.ID == req.ExchangeID {
-			exchangeCfg = ex
-			break
-		}
-	}
-
-	if exchangeMsg, exchangeErrorKey, exchangeErrorParams := validateExchangeForTraderCreation(exchangeCfg); exchangeMsg != "" {
-		SafeBadRequestWithDetails(c, exchangeMsg, exchangeErrorKey, exchangeErrorParams)
-		return
-	}
-
-	{
-		tempTrader, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
-		if createErr != nil {
-			SafeBadRequestWithDetails(c, formatTraderCreationError(
-				fmt.Sprintf("交易所账户「%s」没有通过初始化校验，原因是：%s", exchangeDisplayName(exchangeCfg), humanizeTraderSetupReason(SanitizeError(createErr, "配置校验未通过"))),
-				"请前往「设置 > 交易所配置」检查这个账户的密钥、地址和账户信息是否填写正确",
-			), "trader.create.exchange_probe_failed", traderSetupReasonParams(createErr, "配置校验未通过",
-				"exchange_name", exchangeDisplayName(exchangeCfg),
-			))
+	// For simulation mode: use user-provided initial balance directly, skip exchange probe
+	actualBalance := req.InitialBalance
+	if !req.IsSimulation {
+		exchanges, err := s.store.Exchange().List(userID)
+		if err != nil {
+			SafeError(c, http.StatusInternalServerError,
+				formatTraderCreationError("暂时无法读取你的交易所配置", "请稍后重试；如果问题持续，再检查本地服务是否正常"),
+				err,
+			)
 			return
-		} else if tempTrader != nil {
-			// Query actual balance
-			balanceInfo, balanceErr := tempTrader.GetBalance()
-			if balanceErr != nil {
-				logger.Infof("⚠️ Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
-			} else {
-				if extractedBalance, found := extractExchangeTotalEquity(balanceInfo); found {
-					actualBalance = extractedBalance
-					logger.Infof("✓ Queried exchange total equity: %.2f %s (user input: %.2f)",
-						actualBalance, accountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
+		}
+
+		// Find matching exchange configuration
+		var exchangeCfg *store.Exchange
+		for _, ex := range exchanges {
+			if ex.ID == req.ExchangeID {
+				exchangeCfg = ex
+				break
+			}
+		}
+
+		if exchangeMsg, exchangeErrorKey, exchangeErrorParams := validateExchangeForTraderCreation(exchangeCfg); exchangeMsg != "" {
+			SafeBadRequestWithDetails(c, exchangeMsg, exchangeErrorKey, exchangeErrorParams)
+			return
+		}
+
+		{
+			tempTrader, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
+			if createErr != nil {
+				SafeBadRequestWithDetails(c, formatTraderCreationError(
+					fmt.Sprintf("交易所账户「%s」没有通过初始化校验，原因是：%s", exchangeDisplayName(exchangeCfg), humanizeTraderSetupReason(SanitizeError(createErr, "配置校验未通过"))),
+					"请前往「设置 > 交易所配置」检查这个账户的密钥、地址和账户信息是否填写正确",
+				), "trader.create.exchange_probe_failed", traderSetupReasonParams(createErr, "配置校验未通过",
+					"exchange_name", exchangeDisplayName(exchangeCfg),
+				))
+				return
+			} else if tempTrader != nil {
+				// Query actual balance
+				balanceInfo, balanceErr := tempTrader.GetBalance()
+				if balanceErr != nil {
+					logger.Infof("Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
 				} else {
-					logger.Infof("⚠️ Unable to extract total equity from balance info, balanceInfo=%v, using user input for initial balance", balanceInfo)
+					if extractedBalance, found := extractExchangeTotalEquity(balanceInfo); found {
+						actualBalance = extractedBalance
+						logger.Infof("Queried exchange total equity: %.2f %s (user input: %.2f)",
+							actualBalance, accountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
+					} else {
+						logger.Infof("Unable to extract total equity from balance info, balanceInfo=%v, using user input for initial balance", balanceInfo)
+					}
 				}
 			}
 		}
@@ -625,7 +673,15 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		strategyID = existingTrader.StrategyID
 	}
 
-	exchangeChanged := req.ExchangeID != "" && req.ExchangeID != existingTrader.ExchangeID
+	exchangeID := req.ExchangeID
+	// Resolve "simulation" placeholder to real UUID
+	if exchangeID == store.ExchangeTypeSimulation {
+		simID, err := s.ensureSimulationExchange(userID, req.InitialBalance)
+		if err == nil {
+			exchangeID = simID
+		}
+	}
+	exchangeChanged := exchangeID != "" && exchangeID != existingTrader.ExchangeID
 	resetInitialBalance := exchangeChanged && req.InitialBalance <= 0
 
 	initialBalance := existingTrader.InitialBalance
@@ -635,6 +691,15 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	if resetInitialBalance {
 		initialBalance = 0
 	}
+	// For simulation exchange, use the exchange balance only when user explicitly provides it
+	// or when the trader has no initial balance yet. Do NOT overwrite on every edit.
+	if exchangeID != "" && initialBalance <= 0 {
+		if simExchange, getErr := s.store.Exchange().GetByID(userID, exchangeID); getErr == nil && simExchange.ExchangeType == store.ExchangeTypeSimulation {
+			if simExchange.SimulationBalance > 0 {
+				initialBalance = simExchange.SimulationBalance
+			}
+		}
+	}
 
 	// Update trader configuration
 	traderRecord := &store.Trader{
@@ -642,7 +707,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		UserID:               userID,
 		Name:                 req.Name,
 		AIModelID:            req.AIModelID,
-		ExchangeID:           req.ExchangeID,
+		ExchangeID:           exchangeID,
 		StrategyID:           strategyID, // Associated strategy ID
 		InitialBalance:       initialBalance,
 		BTCETHLeverage:       btcEthLeverage,

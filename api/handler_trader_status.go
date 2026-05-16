@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"nofx/backtest"
 	"nofx/logger"
 	"nofx/store"
 	"nofx/trader"
@@ -212,6 +213,92 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 		} else {
 			createErr = fmt.Errorf("Lighter requires wallet address and API Key private key")
 		}
+	case "simulation":
+		// Simulation positions live in-memory inside the running AutoTrader's SimTrader.
+		// We must use the running instance, not a temporary one.
+		at, atErr := s.traderManager.GetTrader(traderID)
+		if atErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Simulation trader is not running"})
+			return
+		}
+		sim, ok := at.GetUnderlyingTrader().(*backtest.SimTrader)
+		if !ok {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Trader is not a simulation trader"})
+			return
+		}
+
+		// Get position info before closing
+		positions, _ := sim.GetPositions()
+		var posQty, entryPrice float64
+		for _, pos := range positions {
+			if pos["symbol"] == req.Symbol && pos["side"] == strings.ToLower(req.Side) {
+				if amt, ok := pos["positionAmt"].(float64); ok {
+					posQty = amt
+					if posQty < 0 {
+						posQty = -posQty
+					}
+				}
+				if price, ok := pos["entryPrice"].(float64); ok {
+					entryPrice = price
+				}
+				break
+			}
+		}
+
+		var result map[string]interface{}
+		if req.Side == "LONG" {
+			result, createErr = sim.CloseLong(req.Symbol, 0)
+		} else {
+			result, createErr = sim.CloseShort(req.Symbol, 0)
+		}
+		if createErr != nil {
+			logger.Infof("❌ Simulation close position failed: symbol=%s, side=%s, error=%v", req.Symbol, req.Side, createErr)
+			SafeInternalError(c, "Close position", createErr)
+			return
+		}
+
+		// Extract actual closing price from result (not entry price)
+		actualExitPrice := entryPrice
+		if p, ok := result["price"].(float64); ok && p > 0 {
+			actualExitPrice = p
+		}
+
+		logger.Infof("✅ Simulation position closed: symbol=%s, side=%s, qty=%.6f, exit_price=%.4f", req.Symbol, req.Side, posQty, actualExitPrice)
+		s.recordClosePositionOrder(traderID, exchangeCfg.ID, exchangeCfg.ExchangeType, req.Symbol, req.Side, posQty, actualExitPrice, result)
+
+		// Update position record status to CLOSED (so history and stats work)
+		posBuilder := store.NewPositionBuilder(s.store.Position())
+		realizedPnL := 0.0
+		if pnl, ok := result["realizedPnL"].(float64); ok {
+			realizedPnL = pnl
+		}
+		fee := 0.0
+		if f, ok := result["fee"].(float64); ok {
+			fee = f
+		}
+		if err := posBuilder.ProcessTrade(
+			traderID, exchangeCfg.ID, exchangeCfg.ExchangeType,
+			req.Symbol, req.Side, "close_"+strings.ToLower(req.Side),
+			posQty, actualExitPrice, fee, realizedPnL,
+			time.Now().UTC().UnixMilli(), fmt.Sprintf("sim_close_%s_%s_%d", req.Symbol, strings.ToLower(req.Side), time.Now().Unix()),
+		); err != nil {
+			logger.Infof("  ⚠️ Failed to update position record: %v", err)
+		}
+
+		// Sync SimulationBalance with current equity after close
+		if sim.GetEquity() > 0 {
+			if err := s.store.Exchange().UpdateSimulationBalance(userID, exchangeCfg.ID, sim.GetEquity()); err != nil {
+				logger.Infof("  ⚠️ Failed to sync SimulationBalance after close: %v", err)
+			}
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"message": "Position closed successfully",
+			"symbol":  req.Symbol,
+			"side":    req.Side,
+			"result":  result,
+		})
+		return
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Unsupported exchange type"})
 		return

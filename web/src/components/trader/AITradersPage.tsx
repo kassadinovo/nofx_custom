@@ -230,16 +230,18 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   const handleCreateTrader = async (data: CreateTraderRequest) => {
     try {
       const model = allModels?.find((m) => m.id === data.ai_model_id)
-      const exchange = allExchanges?.find((e) => e.id === data.exchange_id)
 
       if (!model?.enabled) {
         toast.error(t('modelNotConfigured', language))
         return
       }
 
-      if (!exchange?.enabled) {
-        toast.error(t('exchangeNotConfigured', language))
-        return
+      if (!data.is_simulation) {
+        const exchange = allExchanges?.find((e) => e.id === data.exchange_id)
+        if (!exchange?.enabled) {
+          toast.error(t('exchangeNotConfigured', language))
+          return
+        }
       }
 
       await api.createTrader(data)
@@ -268,16 +270,18 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
     try {
       const model = enabledModels?.find((m) => m.id === data.ai_model_id)
-      const exchange = enabledExchanges?.find((e) => e.id === data.exchange_id)
 
       if (!model) {
         toast.error(t('modelConfigNotExist', language))
         return
       }
 
-      if (!exchange) {
-        toast.error(t('exchangeConfigNotExist', language))
-        return
+      if (!data.is_simulation) {
+        const exchange = enabledExchanges?.find((e) => e.id === data.exchange_id)
+        if (!exchange) {
+          toast.error(t('exchangeConfigNotExist', language))
+          return
+        }
       }
 
       const request = {
@@ -574,7 +578,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     lighterWalletAddr?: string,
     lighterPrivateKey?: string,
     lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    lighterApiKeyIndex?: number,
+    simulationBalance?: number
   ) => {
     try {
       if (exchangeId) {
@@ -600,6 +605,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
               lighter_private_key: lighterPrivateKey || '',
               lighter_api_key_private_key: lighterApiKeyPrivateKey || '',
               lighter_api_key_index: lighterApiKeyIndex || 0,
+              simulation_balance: simulationBalance || 0,
             },
           },
         }
@@ -623,6 +629,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           lighter_private_key: lighterPrivateKey || '',
           lighter_api_key_private_key: lighterApiKeyPrivateKey || '',
           lighter_api_key_index: lighterApiKeyIndex || 0,
+          simulation_balance: simulationBalance || 0,
         }
 
         await api.createExchangeEncrypted(createRequest)

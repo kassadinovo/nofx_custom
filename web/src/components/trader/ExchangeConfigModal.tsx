@@ -21,6 +21,7 @@ import { getShortName } from './utils'
 
 // Supported exchange templates
 const SUPPORTED_EXCHANGE_TEMPLATES = [
+  { exchange_type: 'simulation', name: 'Paper Trading', type: 'sim' as const },
   { exchange_type: 'binance', name: 'Binance Futures', type: 'cex' as const },
   { exchange_type: 'bybit', name: 'Bybit Futures', type: 'cex' as const },
   { exchange_type: 'okx', name: 'OKX Futures', type: 'cex' as const },
@@ -51,7 +52,8 @@ interface ExchangeConfigModalProps {
     lighterWalletAddr?: string,
     lighterPrivateKey?: string,
     lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    lighterApiKeyIndex?: number,
+    simulationBalance?: number
   ) => Promise<void>
   onDelete: (exchangeId: string) => void
   onClose: () => void
@@ -133,8 +135,8 @@ function ExchangeCard({
       <span
         className="text-xs px-2 py-0.5 rounded-full"
         style={{
-          background: template.type === 'cex' ? 'rgba(240, 185, 11, 0.2)' : 'rgba(139, 92, 246, 0.2)',
-          color: template.type === 'cex' ? '#F0B90B' : '#A78BFA',
+          background: template.type === 'cex' ? 'rgba(240, 185, 11, 0.2)' : template.type === 'sim' ? 'rgba(14, 203, 129, 0.2)' : 'rgba(139, 92, 246, 0.2)',
+          color: template.type === 'cex' ? '#F0B90B' : template.type === 'sim' ? '#0ECB81' : '#A78BFA',
         }}
       >
         {template.type.toUpperCase()}
@@ -177,6 +179,9 @@ export function ExchangeConfigModal({
   const [lighterWalletAddr, setLighterWalletAddr] = useState('')
   const [lighterApiKeyPrivateKey, setLighterApiKeyPrivateKey] = useState('')
   const [lighterApiKeyIndex, setLighterApiKeyIndex] = useState(0)
+
+  // Simulation fields
+  const [simulationBalance, setSimulationBalance] = useState<number>(10000)
 
   // Other state
   const [secureInputTarget, setSecureInputTarget] = useState<null | 'hyperliquid' | 'aster' | 'lighter'>(null)
@@ -223,6 +228,7 @@ export function ExchangeConfigModal({
       setLighterWalletAddr(selectedExchange.lighterWalletAddr || '')
       setLighterApiKeyPrivateKey('')
       setLighterApiKeyIndex(selectedExchange.lighterApiKeyIndex || 0)
+      setSimulationBalance(selectedExchange.simulation_balance || 10000)
     }
   }, [editingExchangeId, selectedExchange])
 
@@ -314,7 +320,9 @@ export function ExchangeConfigModal({
 
     setIsSaving(true)
     try {
-      if (currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'indodax') {
+      if (currentExchangeType === 'simulation') {
+        await onSave(exchangeId, exchangeType, trimmedAccountName, '', '', '', false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, simulationBalance)
+      } else if (currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'indodax') {
         if (!apiKey.trim() || !secretKey.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), '', testnet)
       } else if (currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'kucoin') {
@@ -339,6 +347,7 @@ export function ExchangeConfigModal({
   }
 
   const stepLabels = [t('exchangeConfig.selectExchange', language), t('exchangeConfig.configure', language)]
+  const simExchanges = SUPPORTED_EXCHANGE_TEMPLATES.filter(t => t.type === 'sim')
   const cexExchanges = SUPPORTED_EXCHANGE_TEMPLATES.filter(t => t.type === 'cex')
   const dexExchanges = SUPPORTED_EXCHANGE_TEMPLATES.filter(t => t.type === 'dex')
 
@@ -414,6 +423,26 @@ export function ExchangeConfigModal({
                 <div className="text-sm font-semibold" style={{ color: '#EAECEF' }}>
                   {t('exchangeConfig.chooseExchange', language)}
                 </div>
+
+                {/* Paper Trading */}
+                {simExchanges.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="text-xs font-medium uppercase tracking-wide" style={{ color: '#0ECB81' }}>
+                      {language === 'zh' ? '模拟交易' : 'Paper Trading'}
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                      {simExchanges.map((template) => (
+                        <ExchangeCard
+                          key={template.exchange_type}
+                          template={template}
+                          selected={selectedExchangeType === template.exchange_type}
+                          onClick={() => handleSelectExchange(template.exchange_type)}
+                          disabled={webCryptoStatus !== 'secure' && webCryptoStatus !== 'disabled'}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* CEX */}
                 <div className="space-y-3">
@@ -503,6 +532,30 @@ export function ExchangeConfigModal({
                   required
                 />
               </div>
+
+              {/* Simulation Balance */}
+              {currentExchangeType === 'simulation' && (
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm font-semibold" style={{ color: '#EAECEF' }}>
+                    💰 {language === 'zh' ? '模拟资金 (USDT)' : 'Paper Trading Balance (USDT)'}
+                  </label>
+                  <input
+                    type="number"
+                    value={simulationBalance}
+                    onChange={(e) => setSimulationBalance(Number(e.target.value))}
+                    className="w-full px-4 py-3 rounded-xl text-base"
+                    style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
+                    min={100}
+                    step="100"
+                    required
+                  />
+                  <p className="text-xs" style={{ color: '#848E9C' }}>
+                    {language === 'zh'
+                      ? '设置模拟交易的总资金，模拟交易员将使用此资金进行交易，盈亏实时同步'
+                      : 'Set total paper trading funds. Simulated traders will use this balance, P&L synced in real-time'}
+                  </p>
+                </div>
+              )}
 
               {/* CEX Fields */}
               {(currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'gate' || currentExchangeType === 'kucoin' || currentExchangeType === 'indodax') && (

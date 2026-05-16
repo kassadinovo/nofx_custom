@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand"
 	"net/http"
-	"os"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/provider/hyperliquid"
 	"nofx/provider/nofxos"
 	"nofx/security"
 	"nofx/store"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -94,27 +95,27 @@ type RecentOrder struct {
 
 // Context trading context (complete information passed to AI)
 type Context struct {
-	CurrentTime        string                             `json:"current_time"`
-	RuntimeMinutes     int                                `json:"runtime_minutes"`
-	CallCount          int                                `json:"call_count"`
-	Account            AccountInfo                        `json:"account"`
-	Positions          []PositionInfo                     `json:"positions"`
-	CandidateCoins     []CandidateCoin                    `json:"candidate_coins"`
-	PromptVariant      string                             `json:"prompt_variant,omitempty"`
-	TradingStats       *TradingStats                      `json:"trading_stats,omitempty"`
-	RecentOrders       []RecentOrder                      `json:"recent_orders,omitempty"`
-	MarketDataMap      map[string]*market.Data            `json:"-"`
-	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
-	OITopDataMap       map[string]*OITopData              `json:"-"`
+	CurrentTime         string                             `json:"current_time"`
+	RuntimeMinutes      int                                `json:"runtime_minutes"`
+	CallCount           int                                `json:"call_count"`
+	Account             AccountInfo                        `json:"account"`
+	Positions           []PositionInfo                     `json:"positions"`
+	CandidateCoins      []CandidateCoin                    `json:"candidate_coins"`
+	PromptVariant       string                             `json:"prompt_variant,omitempty"`
+	TradingStats        *TradingStats                      `json:"trading_stats,omitempty"`
+	RecentOrders        []RecentOrder                      `json:"recent_orders,omitempty"`
+	MarketDataMap       map[string]*market.Data            `json:"-"`
+	MultiTFMarket       map[string]map[string]*market.Data `json:"-"`
+	OITopDataMap        map[string]*OITopData              `json:"-"`
 	QuantDataMap        map[string]*QuantData              `json:"-"`
 	BinanceQuantDataMap map[string]*BinanceQuantData       `json:"-"`
 	OIRankingData       *nofxos.OIRankingData              `json:"-"` // Market-wide OI ranking data
-	NetFlowRankingData *nofxos.NetFlowRankingData         `json:"-"` // Market-wide fund flow ranking data
-	PriceRankingData   *nofxos.PriceRankingData           `json:"-"` // Market-wide price gainers/losers
-	BTCETHLeverage     int                                `json:"-"`
-	AltcoinLeverage    int                                `json:"-"`
-	Timeframes         []string                           `json:"-"`
-	ExchangeName       string                             `json:"-"` // Exchange identifier for direct kline feed
+	NetFlowRankingData  *nofxos.NetFlowRankingData         `json:"-"` // Market-wide fund flow ranking data
+	PriceRankingData    *nofxos.PriceRankingData           `json:"-"` // Market-wide price gainers/losers
+	BTCETHLeverage      int                                `json:"-"`
+	AltcoinLeverage     int                                `json:"-"`
+	Timeframes          []string                           `json:"-"`
+	ExchangeName        string                             `json:"-"` // Exchange identifier for direct kline feed
 }
 
 // Decision AI trading decision
@@ -444,6 +445,25 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		}
 		return e.filterExcludedCoins(coins), nil
 
+	case "smart_screen":
+		// 3-layer filtered coins: liquidity + multi-dim scoring + top-N
+		if !coinSource.UseSmartScreen {
+			logger.Infof("⚠️  source_type is 'smart_screen' but use_smart_screen is false, falling back to static coins")
+			for _, symbol := range coinSource.StaticCoins {
+				symbol = market.Normalize(symbol)
+				candidates = append(candidates, CandidateCoin{
+					Symbol:  symbol,
+					Sources: []string{"static"},
+				})
+			}
+			return e.filterExcludedCoins(candidates), nil
+		}
+		coins, err := e.getSmartScreenCoins(coinSource.SmartScreenLimit)
+		if err != nil {
+			return nil, err
+		}
+		return coins, nil
+
 	case "mixed":
 		if coinSource.UseAI500 {
 			poolCoins, err := e.getAI500CoinsWithCycle(coinSource.AI500Limit, coinSource.AI500CycleCount)
@@ -511,6 +531,17 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			}
 		}
 
+		if coinSource.UseSmartScreen {
+			screenCoins, err := e.getSmartScreenCoins(coinSource.SmartScreenLimit)
+			if err != nil {
+				logger.Infof("⚠️  Failed to get Smart Screen coins: %v", err)
+			} else {
+				for _, coin := range screenCoins {
+					symbolSources[coin.Symbol] = append(symbolSources[coin.Symbol], "smart_screen")
+				}
+			}
+		}
+
 		for _, symbol := range coinSource.StaticCoins {
 			symbol = market.Normalize(symbol)
 			if _, exists := symbolSources[symbol]; !exists {
@@ -535,8 +566,18 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 
 // filterExcludedCoins removes excluded coins from the candidates list
 func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []CandidateCoin {
+	// Also filter out xyz dex assets (stocks/forex/commodities — not tradable on crypto exchanges)
+	filtered := make([]CandidateCoin, 0, len(candidates))
+	for _, c := range candidates {
+		if market.IsXyzDexAsset(c.Symbol) {
+			logger.Infof("   🚫 %s excluded: xyz dex asset not supported on crypto exchange", c.Symbol)
+			continue
+		}
+		filtered = append(filtered, c)
+	}
+
 	if len(e.config.CoinSource.ExcludedCoins) == 0 {
-		return candidates
+		return filtered
 	}
 
 	// Build excluded set for O(1) lookup
@@ -546,17 +587,17 @@ func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []Candi
 		excluded[normalized] = true
 	}
 
-	// Filter out excluded coins
-	filtered := make([]CandidateCoin, 0, len(candidates))
-	for _, c := range candidates {
+	// Filter out excluded coins from the already xyz-filtered list
+	afterExcluded := make([]CandidateCoin, 0, len(filtered))
+	for _, c := range filtered {
 		if !excluded[c.Symbol] {
-			filtered = append(filtered, c)
+			afterExcluded = append(afterExcluded, c)
 		} else {
 			logger.Infof("🚫 Excluded coin: %s", c.Symbol)
 		}
 	}
 
-	return filtered
+	return afterExcluded
 }
 
 func (e *StrategyEngine) getAI500Coins(limit int) ([]CandidateCoin, error) {
@@ -763,6 +804,224 @@ func (e *StrategyEngine) getBinanceTopCoins(limit int) ([]CandidateCoin, error) 
 	}
 
 	logger.Infof("✅ Selected %d Binance Top coins by 24h momentum (free API)", len(candidates))
+	return candidates, nil
+}
+
+// getSmartScreenCoins returns top N coins through 3-layer filtering (free Binance API)
+// Layer 1: Liquidity hard threshold — 24h quote volume >= 100M USDT
+// Layer 2: Multi-dimensional scoring — momentum * volatility * funding extremity
+// Layer 3: Top-N selection with configurable limit
+func (e *StrategyEngine) getSmartScreenCoins(limit int) ([]CandidateCoin, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+
+	client := market.NewAPIClient()
+	tickers, err := client.Get24hTickers()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get Binance 24h tickers: %w", err)
+	}
+
+	type scoredCoin struct {
+		symbol     string
+		score      float64
+		momentum   float64
+		volatility float64
+		funding    float64
+	}
+	var scored []scoredCoin
+
+	// Layer 1: liquidity filter + collect symbols for funding batch fetch
+	const minVolume = 100_000_000 // 100M USDT
+	var filteredSymbols []string
+	for _, t := range tickers {
+		if !strings.HasSuffix(t.Symbol, "USDT") {
+			continue
+		}
+		base := strings.TrimSuffix(t.Symbol, "USDT")
+		if base == "USDC" || base == "BUSD" || base == "FDUSD" || base == "TUSD" {
+			continue
+		}
+		quoteVolume, _ := strconv.ParseFloat(t.QuoteVolume, 64)
+		if quoteVolume < minVolume {
+			continue
+		}
+		filteredSymbols = append(filteredSymbols, t.Symbol)
+	}
+
+	// Batch fetch funding rates for filtered symbols
+	fundingMap := make(map[string]float64)
+	if len(filteredSymbols) > 0 {
+		url := "https://fapi.binance.com/fapi/v1/premiumIndex"
+		resp, err := client.GetRaw(url)
+		if err == nil {
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			var premiums []struct {
+				Symbol          string `json:"symbol"`
+				LastFundingRate string `json:"lastFundingRate"`
+			}
+			if json.Unmarshal(body, &premiums) == nil {
+				for _, p := range premiums {
+					rate, _ := strconv.ParseFloat(p.LastFundingRate, 64)
+					fundingMap[p.Symbol] = rate
+				}
+			}
+		}
+	}
+
+	// Layer 2: multi-dimensional scoring
+	for _, t := range tickers {
+		if !strings.HasSuffix(t.Symbol, "USDT") {
+			continue
+		}
+		base := strings.TrimSuffix(t.Symbol, "USDT")
+		if base == "USDC" || base == "BUSD" || base == "FDUSD" || base == "TUSD" {
+			continue
+		}
+
+		quoteVolume, _ := strconv.ParseFloat(t.QuoteVolume, 64)
+		if quoteVolume < minVolume {
+			continue
+		}
+
+		priceChangePct, _ := strconv.ParseFloat(t.PriceChangePercent, 64)
+		openPrice, _ := strconv.ParseFloat(t.OpenPrice, 64)
+		highPrice, _ := strconv.ParseFloat(t.HighPrice, 64)
+		lowPrice, _ := strconv.ParseFloat(t.LowPrice, 64)
+		lastPrice, _ := strconv.ParseFloat(t.LastPrice, 64)
+
+		// Momentum: absolute price change %
+		momentum := math.Abs(priceChangePct)
+		if momentum < 0.1 {
+			momentum = 0.1 // floor to avoid zero scores for completely flat coins
+		}
+
+		// Volatility: (high - low) / open as percentage
+		var volatility float64
+		if openPrice > 0 {
+			volatility = (highPrice - lowPrice) / openPrice * 100
+		}
+		if volatility < 0.1 {
+			volatility = 0.1
+		}
+
+		// Hard exclusion 1: extreme volatility (>30% daily) — unsuitable for systematic trading with stops
+		if volatility > 30.0 {
+			logger.Infof("   🚫 %s excluded: volatility %.1f%% > 30%% (casino coin)", t.Symbol, volatility)
+			continue
+		}
+
+		// Hard exclusion 2: ultra-low price (<0.01 USDT) — typically micro-cap, easily manipulated
+		if lastPrice > 0 && lastPrice < 0.01 {
+			logger.Infof("   🚫 %s excluded: price %.4f < 0.01 (micro-cap manipulation risk)", t.Symbol, lastPrice)
+			continue
+		}
+
+		// Hard exclusion 3: xyz dex asset (stock/forex/commodity) — not tradable on Binance Futures
+		if market.IsXyzDexAsset(t.Symbol) {
+			logger.Infof("   🚫 %s excluded: xyz dex asset not supported on Binance", t.Symbol)
+			continue
+		}
+
+		// Cap effective volatility at 20% for scoring — beyond 20% the risk/reward degrades for this framework
+		effectiveVol := volatility
+		if effectiveVol > 20.0 {
+			effectiveVol = 20.0
+		}
+
+		// Funding extremity: |funding rate| amplified; extreme funding = crowded positioning = potential reversal or continuation fuel
+		funding := math.Abs(fundingMap[t.Symbol])
+		fundingFactor := 1.0 + funding*100 // e.g. 0.01 funding -> 2.0x multiplier
+
+		// Combined score: momentum * effectiveVol * fundingFactor * log(volume)
+		// Log-scale volume dampening to prevent volume alone from dominating
+		score := momentum * effectiveVol * fundingFactor * math.Log(quoteVolume)
+
+		scored = append(scored, scoredCoin{
+			symbol:     t.Symbol,
+			score:      score,
+			momentum:   momentum,
+			volatility: volatility,
+			funding:    funding,
+		})
+	}
+
+	// Sort by score descending
+	sort.Slice(scored, func(i, j int) bool {
+		return scored[i].score > scored[j].score
+	})
+
+	// Build excluded set for backfill — skip excluded coins during selection
+	excludedSet := make(map[string]bool)
+	for _, c := range e.config.CoinSource.ExcludedCoins {
+		excludedSet[market.Normalize(c)] = true
+	}
+
+	// Weighted random sampling from the pool
+	// Pool size: 4x the limit, at least 15, capped by available coins
+	poolSize := limit * 4
+	if poolSize < 15 {
+		poolSize = 15
+	}
+	if poolSize > len(scored) {
+		poolSize = len(scored)
+	}
+	pool := scored[:poolSize]
+
+	// Filter out excluded coins from pool, keeping weights in sync
+	var filteredPool []scoredCoin
+	filteredWeights := make([]float64, 0, len(pool))
+	filteredTotalWeight := 0.0
+	for _, c := range pool {
+		if excludedSet[market.Normalize(c.symbol)] {
+			continue
+		}
+		filteredPool = append(filteredPool, c)
+		w := math.Sqrt(c.score)
+		filteredWeights = append(filteredWeights, w)
+		filteredTotalWeight += w
+	}
+
+	// Weighted random sampling from the filtered (non-excluded) pool
+	selected := make(map[int]bool)
+	remainingWeight := filteredTotalWeight
+	for len(selected) < limit && len(selected) < len(filteredPool) {
+		if remainingWeight <= 0 {
+			break
+		}
+		r := rand.Float64() * remainingWeight
+		cum := 0.0
+		for i := range filteredPool {
+			if selected[i] {
+				continue
+			}
+			cum += filteredWeights[i]
+			if cum >= r {
+				selected[i] = true
+				remainingWeight -= filteredWeights[i]
+				break
+			}
+		}
+	}
+
+	var candidates []CandidateCoin
+	rank := 0
+	for i := range filteredPool {
+		if !selected[i] {
+			continue
+		}
+		rank++
+		symbol := market.Normalize(filteredPool[i].symbol)
+		candidates = append(candidates, CandidateCoin{
+			Symbol:  symbol,
+			Sources: []string{"smart_screen"},
+		})
+		logger.Infof("   📊 smart_screen #%d: %s | score=%.1f momentum=%.2f%% vol=%.2f%% funding=%.4f%%",
+			rank, filteredPool[i].symbol, filteredPool[i].score, filteredPool[i].momentum, filteredPool[i].volatility, filteredPool[i].funding*100)
+	}
+
+	logger.Infof("✅ Selected %d Smart Screen coins (volume≥100M, vol≤30%%, price≥0.01, weighted random from pool of %d)", len(candidates), poolSize)
 	return candidates, nil
 }
 
@@ -1154,69 +1413,83 @@ func (e *StrategyEngine) FetchBinanceQuantDataBatch(symbols []string) map[string
 		}
 	}
 
+	const maxConcurrent = 5
+	sem := make(chan struct{}, maxConcurrent)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+
 	for _, symbol := range symbols {
-		symbol = market.Normalize(symbol)
-		data := &BinanceQuantData{Symbol: symbol}
-		hasData := false
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(sym string) {
+			defer wg.Done()
+			defer func() { <-sem }()
 
-		// 24h price change + volume
-		if indicators.EnableBinanceQuantPrice {
-			if t, ok := tickersMap[symbol]; ok {
-				if pct, err := strconv.ParseFloat(t.PriceChangePercent, 64); err == nil {
-					data.PriceChange24h = pct
-					hasData = true
-				}
-				if vol, err := strconv.ParseFloat(t.QuoteVolume, 64); err == nil {
-					data.QuoteVolume24h = vol
-				}
-			}
-		}
+			sym = market.Normalize(sym)
+			data := &BinanceQuantData{Symbol: sym}
+			hasData := false
 
-		// Open Interest
-		if indicators.EnableBinanceQuantOI {
-			url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/openInterest?symbol=%s", symbol)
-			if resp, err := client.Client().Get(url); err == nil {
-				body, _ := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				var oiRes struct {
-					OpenInterest string `json:"openInterest"`
-				}
-				if json.Unmarshal(body, &oiRes) == nil {
-					if oi, err := strconv.ParseFloat(oiRes.OpenInterest, 64); err == nil {
-						data.OpenInterest = oi
+			// 24h price change + volume
+			if indicators.EnableBinanceQuantPrice {
+				if t, ok := tickersMap[sym]; ok {
+					if pct, err := strconv.ParseFloat(t.PriceChangePercent, 64); err == nil {
+						data.PriceChange24h = pct
 						hasData = true
+					}
+					if vol, err := strconv.ParseFloat(t.QuoteVolume, 64); err == nil {
+						data.QuoteVolume24h = vol
 					}
 				}
 			}
-		}
 
-		// Top traders long/short ratio (1h)
-		if indicators.EnableBinanceQuantLSR {
-			url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/topLongShortAccountRatio?symbol=%s&period=1h&limit=1", symbol)
-			if resp, err := client.Client().Get(url); err == nil {
-				body, _ := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				var lsrRes []struct {
-					LongShortRatio string `json:"longShortRatio"`
-				}
-				if json.Unmarshal(body, &lsrRes) == nil && len(lsrRes) > 0 {
-					if ratio, err := strconv.ParseFloat(lsrRes[0].LongShortRatio, 64); err == nil {
-						data.LongShortRatio = ratio
-						hasData = true
+			// Open Interest
+			if indicators.EnableBinanceQuantOI {
+				url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/openInterest?symbol=%s", sym)
+				if resp, err := client.Client().Get(url); err == nil {
+					body, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					var oiRes struct {
+						OpenInterest string `json:"openInterest"`
+					}
+					if json.Unmarshal(body, &oiRes) == nil {
+						if oi, err := strconv.ParseFloat(oiRes.OpenInterest, 64); err == nil {
+							data.OpenInterest = oi
+							hasData = true
+						}
 					}
 				}
 			}
-		}
 
-		if hasData {
-			result[symbol] = data
-		}
+			// Top traders long/short ratio (1h)
+			if indicators.EnableBinanceQuantLSR {
+				url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/topLongShortAccountRatio?symbol=%s&period=1h&limit=1", sym)
+				if resp, err := client.Client().Get(url); err == nil {
+					body, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					var lsrRes []struct {
+						LongShortRatio string `json:"longShortRatio"`
+					}
+					if json.Unmarshal(body, &lsrRes) == nil && len(lsrRes) > 0 {
+						if ratio, err := strconv.ParseFloat(lsrRes[0].LongShortRatio, 64); err == nil {
+							data.LongShortRatio = ratio
+							hasData = true
+						}
+					}
+				}
+			}
+
+			if hasData {
+				mu.Lock()
+				result[sym] = data
+				mu.Unlock()
+			}
+		}(symbol)
 	}
 
+	wg.Wait()
 	logger.Infof("📊 Fetched Binance free quant data for %d coins", len(result))
 	return result
 }
-
 
 // FetchOIRankingDataWithCycle wraps FetchOIRankingData with cycle-based caching.
 // Default cycleCount = 3.

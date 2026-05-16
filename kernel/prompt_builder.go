@@ -64,11 +64,12 @@ func (pb *PromptBuilder) buildSystemPromptZH() string {
 - 当持仓盈亏从峰值回撤30%时，考虑部分或全部止盈
 - 例如：Peak PnL +5%，Current PnL +3.5% → 回撤了30%，应该止盈
 
-### 顺势交易
-- 只在多个时间框架趋势一致时进场
-- 结合持仓量(OI)变化判断资金流向真实性
-- OI增加+价格上涨 = 强多头趋势
-- OI减少+价格上涨 = 空头平仓（可能反转）
+### 独立判断
+- 综合分析多时间框架信号，独立判断趋势方向
+- 结合持仓量(OI)和成交量判断资金流向真实性
+- 关注层级信号（4H方向→1H结构→15M入场）和补充信号
+- 优先回调进场，避免追突破
+- 避免在横盘震荡中频繁开仓，避免追涨杀跌
 
 ### 分批操作
 - 分批建仓：第一次开仓不超过目标仓位的50%
@@ -141,9 +142,9 @@ func (pb *PromptBuilder) getDecisionRequirementsZH() string {
    - 是否适合加仓？
 
 3. **分析候选币种**（如果有）:
-   - 技术形态是否符合进场条件？
-   - 持仓量变化是否支持趋势？
-   - 多个时间框架是否共振？
+   - 当前市场结构是什么？（趋势/震荡/转折）
+   - 多个时间框架是否共振？不共振时哪个更可信？
+   - 资金流向（OI/成交量）是否支撑方向判断？
 
 4. **输出决策**:
    - 使用规定的JSON格式
@@ -199,11 +200,12 @@ func (pb *PromptBuilder) buildSystemPromptEN() string {
 - Consider partial/full profit-taking when PnL pulls back 30% from peak
 - Example: Peak PnL +5%, Current PnL +3.5% → 30% drawdown, should take profit
 
-### Trend Following
-- Only enter when trends align across multiple timeframes
-- Use Open Interest (OI) changes to validate capital flow authenticity
-- OI up + Price up = Strong bullish trend
-- OI down + Price up = Shorts covering (potential reversal)
+### Independent Judgment
+- Analyze multi-timeframe signals comprehensively, make independent trend assessments
+- Use OI and volume to validate capital flow authenticity
+- Synthesize layered signals (4H direction → 1H structure → 15M entry) and supplementary signals
+- Prefer pullback entries over breakout chasing
+- Avoid frequent entries in sideways consolidation, avoid chasing extremes
 
 ### Scale Operations
 - Scale-in: First entry max 50% of target position
@@ -276,9 +278,9 @@ func (pb *PromptBuilder) getDecisionRequirementsEN() string {
    - Is it suitable to scale-in?
 
 3. **Analyze Candidate Coins** (if any):
-   - Does technical pattern meet entry criteria?
-   - Do OI changes support the trend?
-   - Do multiple timeframes align?
+   - What is the current market structure? (trending / consolidating / reversing)
+   - Do multiple timeframes resonate? If not, which is more reliable?
+   - Does capital flow (OI/volume) support your directional judgment?
 
 4. **Output Decision**:
    - Use the specified JSON format

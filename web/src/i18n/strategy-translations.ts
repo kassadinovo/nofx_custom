@@ -27,6 +27,24 @@ export const coinSource = {
     en: 'Binance 24h free data, ranked by momentum + liquidity',
     es: 'Datos 24h gratis de Binance, ordenado por momentum',
   },
+  smart_screen: {
+    zh: '智能筛选榜',
+    en: 'Smart Screen',
+    es: 'Pantalla Inteligente',
+  },
+  smart_screenDesc: {
+    zh: '三层过滤：流动性门槛 + 多维度评分 + Top-N精选',
+    en: '3-layer filter: liquidity threshold + multi-dim scoring + Top-N',
+    es: 'Filtro 3 capas: liquidez + puntuación multidimensional + Top-N',
+  },
+  smartScreenShort: { zh: '智能筛选', en: 'Smart Screen', es: 'Smart Screen' },
+  smartScreenTitle: { zh: '智能筛选榜', en: 'Smart Screen', es: 'Pantalla Inteligente' },
+  useSmartScreen: {
+    zh: '启用智能筛选榜',
+    en: 'Enable Smart Screen',
+    es: 'Habilitar Smart Screen',
+  },
+  smartScreenLimit: { zh: '数量上限', en: 'Limit', es: 'Límite' },
   staticCoins: {
     zh: '自定义币种',
     en: 'Custom Coins',
@@ -529,6 +547,161 @@ export const riskControl = {
     en: 'Pause new positions when daily loss reaches this %. 0=disabled',
     es: 'Pausar nuevas posiciones cuando la pérdida diaria llegue a este %. 0=deshabilitado',
   },
+  // Quantitative Veto Checks
+  vetoChecks: {
+    zh: '量化否决检查（开仓门槛）',
+    en: 'Quantitative Veto Checks (Open Gate)',
+    es: 'Verificaciones de Veto Cuantitativo',
+  },
+  vetoInvert: {
+    zh: '反转',
+    en: 'Invert',
+    es: 'Invertir',
+  },
+  vetoMin: {
+    zh: '下限',
+    en: 'Min',
+    es: 'Mín',
+  },
+  vetoMax: {
+    zh: '上限',
+    en: 'Max',
+    es: 'Máx',
+  },
+  // RSI
+  vetoRsi: {
+    zh: 'RSI(15M) 区间检查',
+    en: 'RSI(15M) Range Check',
+    es: 'Verificación Rango RSI(15M)',
+  },
+  vetoRsiDesc: {
+    zh: 'RSI 不在设定区间时拦截开仓',
+    en: 'Block when RSI is outside the set range',
+    es: 'Bloquear cuando RSI está fuera del rango',
+  },
+  vetoRsiNormal: {
+    zh: '当前逻辑：RSI < {min} 或 RSI > {max} 时拦截开仓',
+    en: 'Block when RSI < {min} or RSI > {max}',
+    es: 'Bloquear cuando RSI < {min} o RSI > {max}',
+  },
+  vetoRsiInvert: {
+    zh: '反转逻辑：RSI 在 {min}~{max} 之间时拦截开仓',
+    en: 'Inverted: Block when RSI is between {min} and {max}',
+    es: 'Invertido: Bloquear cuando RSI está entre {min} y {max}',
+  },
+  // Momentum
+  vetoMomentum: {
+    zh: '动量距 EMA20 检查',
+    en: 'Momentum from EMA20 Check',
+    es: 'Verificación Momentum EMA20',
+  },
+  vetoMomentumDesc: {
+    zh: '价格距 1H EMA20 偏离过大时拦截',
+    en: 'Block when price deviates too far from 1H EMA20',
+    es: 'Bloquear cuando el precio se desvía mucho de EMA20 1H',
+  },
+  vetoMomentumNormal: {
+    zh: '当前逻辑：偏离 < {min}% 或 > {max}% 时拦截开仓',
+    en: 'Block when deviation < {min}% or > {max}%',
+    es: 'Bloquear cuando desviación < {min}% o > {max}%',
+  },
+  vetoMomentumInvert: {
+    zh: '反转逻辑：偏离在 {min}%~{max}% 之间时拦截开仓',
+    en: 'Inverted: Block when deviation is between {min}% and {max}%',
+    es: 'Invertido: Bloquear cuando desviación entre {min}% y {max}%',
+  },
+  // Bollinger Width
+  vetoBollinger: {
+    zh: 'Bollinger 带宽检查',
+    en: 'Bollinger Band Width Check',
+    es: 'Verificación Ancho Bollinger',
+  },
+  vetoBollingerDesc: {
+    zh: '带宽过窄表示横盘震荡，不宜开仓',
+    en: 'Narrow bandwidth indicates consolidation, avoid opening',
+    es: 'Ancho estrecho indica consolidación, evitar apertura',
+  },
+  vetoBollingerNormal: {
+    zh: '当前逻辑：带宽 < {val}% 时拦截开仓（横盘检测）',
+    en: 'Block when bandwidth < {val}% (consolidation)',
+    es: 'Bloquear cuando ancho < {val}% (consolidación)',
+  },
+  vetoBollingerInvert: {
+    zh: '反转逻辑：带宽 > {val}% 时拦截开仓（波动检测）',
+    en: 'Inverted: Block when bandwidth > {val}% (volatility)',
+    es: 'Invertido: Bloquear cuando ancho > {val}% (volatilidad)',
+  },
+  // Sharp Move
+  vetoSharpMove: {
+    zh: '急涨急跌检查',
+    en: 'Sharp Move Check',
+    es: 'Verificación Movimiento Brusco',
+  },
+  vetoSharpMoveDesc: {
+    zh: '5 根 K 线内价格剧烈变动时暂停开仓',
+    en: 'Pause opening when price moves sharply within 5 candles',
+    es: 'Pausar apertura cuando el precio se mueve bruscamente en 5 velas',
+  },
+  vetoSharpMoveNormal: {
+    zh: '当前逻辑：5 根 K 线变动 > {val}% 时拦截开仓',
+    en: 'Block when 5-candle change > {val}%',
+    es: 'Bloquear cuando cambio en 5 velas > {val}%',
+  },
+  vetoSharpMoveInvert: {
+    zh: '反转逻辑：5 根 K 线变动 < {val}% 时拦截开仓',
+    en: 'Inverted: Block when 5-candle change < {val}%',
+    es: 'Invertido: Bloquear cuando cambio en 5 velas < {val}%',
+  },
+  // Signal Strength
+  vetoSignal: {
+    zh: 'MACD 信号强度检查',
+    en: 'MACD Signal Strength Check',
+    es: 'Verificación Fuerza Señal MACD',
+  },
+  vetoSignalDesc: {
+    zh: '至少 N 个时间框架有强 MACD 信号才允许开仓',
+    en: 'Require at least N timeframes with strong MACD signal',
+    es: 'Requerir al menos N marcos temporales con señal MACD fuerte',
+  },
+  vetoSignalNormal: {
+    zh: '当前逻辑：强信号 < {val} 个时间框架时拦截开仓',
+    en: 'Block when strong signals < {val} timeframes',
+    es: 'Bloquear cuando señales fuertes < {val} marcos temporales',
+  },
+  vetoSignalInvert: {
+    zh: '反转逻辑：强信号 ≥ {val} 个时间框架时拦截开仓',
+    en: 'Inverted: Block when strong signals ≥ {val} timeframes',
+    es: 'Invertido: Bloquear cuando señales fuertes ≥ {val} marcos temporales',
+  },
+  // Direction Conflict
+  vetoDirection: {
+    zh: '方向冲突检查',
+    en: 'Direction Conflict Check',
+    es: 'Verificación Conflicto Dirección',
+  },
+  vetoDirectionDesc: {
+    zh: '多个时间框架趋势方向不一致时拦截开仓',
+    en: 'Block when timeframes disagree on trend direction',
+    es: 'Bloquear cuando marcos temporales discrepan en dirección',
+  },
+  vetoDirectionNormal: {
+    zh: '当前逻辑：存在方向冲突时拦截开仓',
+    en: 'Block when direction conflict detected',
+    es: 'Bloquear cuando se detecta conflicto de dirección',
+  },
+  // Old keys kept for backward compatibility (can be removed later)
+  rsiFilter: {
+    zh: 'RSI 过滤',
+    en: 'RSI Filter',
+    es: 'Filtro RSI',
+  },
+  rsiFilterDesc: {
+    zh: 'RSI 不在区间时拦截开仓',
+    en: 'Block when RSI is outside range',
+    es: 'Bloquear cuando RSI está fuera de rango',
+  },
+  rsiMin: { zh: 'RSI 下限', en: 'RSI Min', es: 'RSI Mín' },
+  rsiMax: { zh: 'RSI 上限', en: 'RSI Max', es: 'RSI Máx' },
   bracketOrders: {
     zh: '交易所挂单（预埋止损/止盈）',
     en: 'Bracket Orders (Exchange SL/TP)',
@@ -1022,6 +1195,28 @@ export const publishSettings = {
 }
 
 // ============================================================================
+// STRUCTURED PROMPT TRANSLATIONS
+// ============================================================================
+export const structuredPrompt = {
+  title: { zh: '结构化提示增强', en: 'Structured Prompt', es: 'Prompt Estructurado' },
+  desc: {
+    zh: '本地预计算趋势评分和信号摘要，大幅降低AI幻觉',
+    en: 'Pre-compute trend scores & signal summaries locally to reduce AI hallucination',
+    es: 'Precomputar resúmenes de señales localmente para reducir alucinaciones de IA',
+  },
+  enable: {
+    zh: '启用结构化提示',
+    en: 'Enable Structured Prompt',
+    es: 'Habilitar Prompt Estructurado',
+  },
+  enableDesc: {
+    zh: '开启后AI不再接收完整K线数据，改为本地预计算的结构化信号摘要 + 最近3根K线验证',
+    en: 'AI receives pre-computed signal summaries + last 3 klines for verification instead of raw data',
+    es: 'La IA recibe resúmenes de señales precomputados + últimos 3 klines para verificación',
+  },
+}
+
+// ============================================================================
 // CHART TABS TRANSLATIONS (5 keys)
 // ============================================================================
 export const chartTabs = {
@@ -1038,9 +1233,16 @@ export const chartTabs = {
 
 export function ts(
   entry: { zh: string; en: string; [k: string]: string },
-  lang: string
+  lang: string,
+  params?: Record<string, string>
 ): string {
-  return entry[lang] ?? entry.en ?? ''
+  let s = entry[lang] ?? entry.en ?? ''
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      s = s.replace(`{${k}}`, v)
+    }
+  }
+  return s
 }
 
 // ============================================================================

@@ -7,6 +7,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// ExchangeTypeSimulation is the exchange type identifier for paper trading
+const ExchangeTypeSimulation = "simulation"
+
 // TraderStore trader storage
 type TraderStore struct {
 	db *gorm.DB
@@ -111,11 +114,11 @@ func (s *TraderStore) Update(trader *Trader) error {
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
 
 	updates := map[string]interface{}{
-		"name":           trader.Name,
-		"ai_model_id":    trader.AIModelID,
-		"exchange_id":    trader.ExchangeID,
-		"strategy_id":    trader.StrategyID,
-		"is_cross_margin": trader.IsCrossMargin,
+		"name":                trader.Name,
+		"ai_model_id":         trader.AIModelID,
+		"exchange_id":         trader.ExchangeID,
+		"strategy_id":         trader.StrategyID,
+		"is_cross_margin":     trader.IsCrossMargin,
 		"show_in_competition": trader.ShowInCompetition,
 	}
 
