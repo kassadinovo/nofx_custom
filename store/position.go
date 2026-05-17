@@ -118,6 +118,16 @@ type TraderPosition struct {
 	Source             string  `gorm:"column:source;default:system" json:"source"`
 	CreatedAt          int64   `gorm:"column:created_at" json:"created_at"` // Unix milliseconds UTC
 	UpdatedAt          int64   `gorm:"column:updated_at" json:"updated_at"` // Unix milliseconds UTC
+
+	// Bracket orders (recorded at open time)
+	StopLoss   float64 `gorm:"column:stop_loss;default:0" json:"stop_loss"`
+	TakeProfit float64 `gorm:"column:take_profit;default:0" json:"take_profit"`
+
+	// Entry signal snapshot (recorded at open time for prompt display)
+	EntryRSI   float64 `gorm:"column:entry_rsi;default:0" json:"entry_rsi"`
+	EntryMACD  float64 `gorm:"column:entry_macd;default:0" json:"entry_macd"`
+	EntryEMA20 float64 `gorm:"column:entry_ema20;default:0" json:"entry_ema20"`
+	EntryATR14 float64 `gorm:"column:entry_atr14;default:0" json:"entry_atr14"`
 }
 
 // TableName returns the table name

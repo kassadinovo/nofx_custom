@@ -218,8 +218,9 @@ func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
 		// Calculate margin used
 		marginUsed := (quantity * markPrice) / float64(leverage)
 
-		// Calculate P&L percentage (based on margin)
-		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
+		// Calculate P&L percentage (based on position value)
+		positionValue := quantity * markPrice
+		pnlPct := calculatePnLPercentage(unrealizedPnl, positionValue)
 
 		result = append(result, map[string]interface{}{
 			"symbol":             symbol,
@@ -241,7 +242,8 @@ func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
 // recordAndConfirmOrder polls order status for actual fill data and records position
 // action: open_long, open_short, close_long, close_short
 // entryPrice: entry price when closing (0 when opening)
-func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
+// signals: entry signal snapshot (only for open actions, nil for close)
+func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64, signals *positionEntrySignals) {
 	if at.store == nil {
 		return
 	}
@@ -293,7 +295,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 			orderID = fmt.Sprintf("sim_%s_%d", symbol, time.Now().UnixMilli())
 		}
 		logger.Infof("  📝 Simulation order recorded: %s [%s] %s @ %.4f qty=%.6f fee=%.6f", orderID, action, symbol, actualPrice, actualQty, fee)
-		at.recordPositionChange(orderID, market.Normalize(symbol), positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee)
+		at.recordPositionChange(orderID, market.Normalize(symbol), positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee, signals)
 		return
 	}
 
@@ -361,7 +363,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 		orderID, action, actualPrice, actualQty, fee)
 
 	// Record position change with actual fill data (use normalized symbol)
-	at.recordPositionChange(orderID, normalizedSymbolForPosition, positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee)
+	at.recordPositionChange(orderID, normalizedSymbolForPosition, positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee, signals)
 
 	// Send anonymous trade statistics for experience improvement (async, non-blocking)
 	// This helps us understand overall product usage across all deployments
@@ -376,8 +378,18 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 	})
 }
 
+// positionEntrySignals holds entry signal snapshot for position recording
+type positionEntrySignals struct {
+	StopLoss   float64
+	TakeProfit float64
+	RSI        float64
+	MACD       float64
+	EMA20      float64
+	ATR14      float64
+}
+
 // recordPositionChange records position change (create record on open, update record on close)
-func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string, quantity, price float64, leverage int, entryPrice float64, fee float64) {
+func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string, quantity, price float64, leverage int, entryPrice float64, fee float64, signals *positionEntrySignals) {
 	if at.store == nil {
 		return
 	}
@@ -400,6 +412,14 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 			Status:       "OPEN",
 			CreatedAt:    nowMs,
 			UpdatedAt:    nowMs,
+		}
+		if signals != nil {
+			pos.StopLoss = signals.StopLoss
+			pos.TakeProfit = signals.TakeProfit
+			pos.EntryRSI = signals.RSI
+			pos.EntryMACD = signals.MACD
+			pos.EntryEMA20 = signals.EMA20
+			pos.EntryATR14 = signals.ATR14
 		}
 		if err := at.store.Position().Create(pos); err != nil {
 			logger.Infof("  ⚠️ Failed to record position: %v", err)

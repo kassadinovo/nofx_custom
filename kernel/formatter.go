@@ -117,8 +117,32 @@ func formatContextData(ctx *Context, lang Language) string {
 
 // formatHeaderZH formats header information (Chinese)
 func formatHeaderZH(ctx *Context) string {
-	return fmt.Sprintf("# 📊 交易决策请求\n\n时间: %s | 周期: #%d | 运行时长: %d 分钟\n\n",
-		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes)
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("# 📊 交易决策请求\n\n时间: %s | 周期: #%d | 运行时长: %d 分钟\n",
+		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
+
+	// Market regime tag based on BTC
+	if btcData, ok := ctx.MarketDataMap["BTCUSDT"]; ok && btcData != nil && btcData.Signals != nil {
+		s := btcData.Signals
+		var tag string
+		switch {
+		case s.IsConsolidating && s.ConsolidationScore >= 1:
+			tag = "震荡市"
+		case s.VolatilityRegime == "high" || s.VolatilityRegime == "extreme":
+			if s.TF1hBias == "bullish" || s.TF4hBias == "bullish" {
+				tag = "趋势市(多)"
+			} else if s.TF1hBias == "bearish" || s.TF4hBias == "bearish" {
+				tag = "趋势市(空)"
+			} else {
+				tag = "高波动"
+			}
+		default:
+			tag = "中性"
+		}
+		sb.WriteString(fmt.Sprintf("市场环境: %s\n", tag))
+	}
+	sb.WriteString("\n")
+	return sb.String()
 }
 
 // formatAccountZH formats account information (Chinese)
@@ -126,9 +150,14 @@ func formatAccountZH(ctx *Context) string {
 	acc := ctx.Account
 	var sb strings.Builder
 
+	balancePct := 0.0
+	if acc.TotalEquity > 0 {
+		balancePct = (acc.AvailableBalance / acc.TotalEquity) * 100
+	}
+
 	sb.WriteString("## 账户状态\n\n")
 	sb.WriteString(fmt.Sprintf("总权益: %.2f USDT | ", acc.TotalEquity))
-	sb.WriteString(fmt.Sprintf("可用余额: %.2f USDT (%.1f%%) | ", acc.AvailableBalance, (acc.AvailableBalance/acc.TotalEquity)*100))
+	sb.WriteString(fmt.Sprintf("可用余额: %.2f USDT (%.1f%%) | ", acc.AvailableBalance, balancePct))
 	sb.WriteString(fmt.Sprintf("总盈亏: %+.2f%% | ", acc.TotalPnLPct))
 	sb.WriteString(fmt.Sprintf("保证金使用率: %.1f%% | ", acc.MarginUsedPct))
 	sb.WriteString(fmt.Sprintf("持仓数: %d\n\n", acc.PositionCount))
@@ -154,8 +183,9 @@ func formatTradingStatsZH(stats *TradingStats) string {
 		winLossRatio = stats.AvgWin / stats.AvgLoss
 	}
 
-	// Metric definitions (focusing on core metrics, excluding win rate)
+	// Metric definitions
 	sb.WriteString("**指标说明**:\n")
+	sb.WriteString("- 胜率: 盈利交易 ÷ 总交易（>50%为良好，>60%为优秀）\n")
 	sb.WriteString("- 盈利因子: 总盈利 ÷ 总亏损（>1表示盈利，>1.5为良好，>2为优秀）\n")
 	sb.WriteString("- 夏普比率: (平均收益 - 无风险收益) ÷ 收益标准差（>1良好，>2优秀）\n")
 	sb.WriteString("- 盈亏比: 平均盈利 ÷ 平均亏损（>1.5为良好，>2为优秀）\n")
@@ -164,6 +194,7 @@ func formatTradingStatsZH(stats *TradingStats) string {
 	// Data values
 	sb.WriteString("**当前数据**:\n")
 	sb.WriteString(fmt.Sprintf("- 总交易: %d 笔\n", stats.TotalTrades))
+	sb.WriteString(fmt.Sprintf("- 胜率: %.1f%%\n", stats.WinRate))
 	sb.WriteString(fmt.Sprintf("- 盈利因子: %.2f\n", stats.ProfitFactor))
 	sb.WriteString(fmt.Sprintf("- 夏普比率: %.2f\n", stats.SharpeRatio))
 	sb.WriteString(fmt.Sprintf("- 盈亏比: %.2f\n", winLossRatio))
@@ -207,7 +238,32 @@ func formatTradingStatsZH(stats *TradingStats) string {
 // formatRecentTradesZH formats recent trades (Chinese)
 func formatRecentTradesZH(orders []RecentOrder) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("## 近期已完成交易 (%d笔, 从近到远)\n\n", len(orders)))
+	sb.WriteString(fmt.Sprintf("## 近期已完成交易 (%d笔, 从近到远)\n", len(orders)))
+
+	// Compute streak and recent stats
+	wins, losses, streak := 0, 0, 0
+	for _, o := range orders {
+		if o.RealizedPnL >= 0 {
+			wins++
+		} else {
+			losses++
+		}
+	}
+	for i := 0; i < len(orders); i++ {
+		if orders[i].RealizedPnL < 0 {
+			streak++
+		} else {
+			break
+		}
+	}
+	if len(orders) > 0 {
+		sb.WriteString(fmt.Sprintf("近期摘要: 盈利%d笔 | 亏损%d笔 | 胜率%.0f%%", wins, losses, float64(wins)/float64(len(orders))*100))
+		if streak >= 3 {
+			sb.WriteString(fmt.Sprintf(" | ⚠️ 连续亏损%d笔", streak))
+		}
+		sb.WriteString("\n")
+	}
+	sb.WriteString("\n")
 
 	for i, order := range orders {
 		profitOrLoss := "盈利"
@@ -418,8 +474,32 @@ func formatTimeAgo(exitTime string) string {
 
 // formatHeaderEN formats header information (English)
 func formatHeaderEN(ctx *Context) string {
-	return fmt.Sprintf("# 📊 Trading Decision Request\n\nTime: %s | Period: #%d | Runtime: %d minutes\n\n",
-		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes)
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("# 📊 Trading Decision Request\n\nTime: %s | Period: #%d | Runtime: %d minutes\n",
+		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
+
+	// Market regime tag based on BTC
+	if btcData, ok := ctx.MarketDataMap["BTCUSDT"]; ok && btcData != nil && btcData.Signals != nil {
+		s := btcData.Signals
+		var tag string
+		switch {
+		case s.IsConsolidating && s.ConsolidationScore >= 1:
+			tag = "Ranging"
+		case s.VolatilityRegime == "high" || s.VolatilityRegime == "extreme":
+			if s.TF1hBias == "bullish" || s.TF4hBias == "bullish" {
+				tag = "Trending (Bull)"
+			} else if s.TF1hBias == "bearish" || s.TF4hBias == "bearish" {
+				tag = "Trending (Bear)"
+			} else {
+				tag = "High Volatility"
+			}
+		default:
+			tag = "Neutral"
+		}
+		sb.WriteString(fmt.Sprintf("Market Regime: %s\n", tag))
+	}
+	sb.WriteString("\n")
+	return sb.String()
 }
 
 // formatAccountEN formats account information (English)
@@ -427,9 +507,14 @@ func formatAccountEN(ctx *Context) string {
 	acc := ctx.Account
 	var sb strings.Builder
 
+	balancePct := 0.0
+	if acc.TotalEquity > 0 {
+		balancePct = (acc.AvailableBalance / acc.TotalEquity) * 100
+	}
+
 	sb.WriteString("## Account Status\n\n")
 	sb.WriteString(fmt.Sprintf("Total Equity: %.2f USDT | ", acc.TotalEquity))
-	sb.WriteString(fmt.Sprintf("Available Balance: %.2f USDT (%.1f%%) | ", acc.AvailableBalance, (acc.AvailableBalance/acc.TotalEquity)*100))
+	sb.WriteString(fmt.Sprintf("Available Balance: %.2f USDT (%.1f%%) | ", acc.AvailableBalance, balancePct))
 	sb.WriteString(fmt.Sprintf("Total PnL: %+.2f%% | ", acc.TotalPnLPct))
 	sb.WriteString(fmt.Sprintf("Margin Usage: %.1f%% | ", acc.MarginUsedPct))
 	sb.WriteString(fmt.Sprintf("Positions: %d\n\n", acc.PositionCount))
@@ -455,8 +540,9 @@ func formatTradingStatsEN(stats *TradingStats) string {
 		winLossRatio = stats.AvgWin / stats.AvgLoss
 	}
 
-	// Metric definitions (focus on core metrics, remove win rate)
+	// Metric definitions
 	sb.WriteString("**Metric Definitions**:\n")
+	sb.WriteString("- Win Rate: Winning trades ÷ Total trades (>50% = good, >60% = excellent)\n")
 	sb.WriteString("- Profit Factor: Total profits ÷ Total losses (>1 = profitable, >1.5 = good, >2 = excellent)\n")
 	sb.WriteString("- Sharpe Ratio: (Avg return - Risk-free rate) ÷ Std dev of returns (>1 = good, >2 = excellent)\n")
 	sb.WriteString("- Win/Loss Ratio: Avg win ÷ Avg loss (>1.5 = good, >2 = excellent)\n")
@@ -465,6 +551,7 @@ func formatTradingStatsEN(stats *TradingStats) string {
 	// Data values
 	sb.WriteString("**Current Data**:\n")
 	sb.WriteString(fmt.Sprintf("- Total Trades: %d\n", stats.TotalTrades))
+	sb.WriteString(fmt.Sprintf("- Win Rate: %.1f%%\n", stats.WinRate))
 	sb.WriteString(fmt.Sprintf("- Profit Factor: %.2f\n", stats.ProfitFactor))
 	sb.WriteString(fmt.Sprintf("- Sharpe Ratio: %.2f\n", stats.SharpeRatio))
 	sb.WriteString(fmt.Sprintf("- Win/Loss Ratio: %.2f\n", winLossRatio))
@@ -508,7 +595,32 @@ func formatTradingStatsEN(stats *TradingStats) string {
 // formatRecentTradesEN formats recent trades (English)
 func formatRecentTradesEN(orders []RecentOrder) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("## Recent Completed Trades (%d, newest first)\n\n", len(orders)))
+	sb.WriteString(fmt.Sprintf("## Recent Completed Trades (%d, newest first)\n", len(orders)))
+
+	// Compute streak and recent stats
+	wins, losses, streak := 0, 0, 0
+	for _, o := range orders {
+		if o.RealizedPnL >= 0 {
+			wins++
+		} else {
+			losses++
+		}
+	}
+	for i := 0; i < len(orders); i++ {
+		if orders[i].RealizedPnL < 0 {
+			streak++
+		} else {
+			break
+		}
+	}
+	if len(orders) > 0 {
+		sb.WriteString(fmt.Sprintf("Recent summary: %d wins | %d losses | win rate %.0f%%", wins, losses, float64(wins)/float64(len(orders))*100))
+		if streak >= 3 {
+			sb.WriteString(fmt.Sprintf(" | ⚠️ Consecutive losses: %d", streak))
+		}
+		sb.WriteString("\n")
+	}
+	sb.WriteString("\n")
 
 	for i, order := range orders {
 		profitOrLoss := "Profit"

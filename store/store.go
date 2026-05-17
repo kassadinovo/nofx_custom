@@ -30,6 +30,7 @@ type Store struct {
 	grid           *GridStore
 	aiCharge       *AIChargeStore
 	telegramConfig TelegramConfigStore
+	calcDebug      *CalcDebugStore
 
 	mu sync.RWMutex
 }
@@ -163,6 +164,9 @@ func (s *Store) initTables() error {
 	}
 	if err := s.AICharge().initTables(); err != nil {
 		return fmt.Errorf("failed to initialize AI charge tables: %w", err)
+	}
+	if err := s.CalcDebug().initTables(); err != nil {
+		return fmt.Errorf("failed to initialize calc debug tables: %w", err)
 	}
 	return nil
 }
@@ -305,6 +309,16 @@ func (s *Store) TelegramConfig() TelegramConfigStore {
 		s.telegramConfig = NewTelegramConfigStore(s.gdb)
 	}
 	return s.telegramConfig
+}
+
+// CalcDebug gets calculation debug log storage
+func (s *Store) CalcDebug() *CalcDebugStore {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.calcDebug == nil {
+		s.calcDebug = NewCalcDebugStore(s.gdb)
+	}
+	return s.calcDebug
 }
 
 // Close closes database connection

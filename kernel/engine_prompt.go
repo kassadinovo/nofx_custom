@@ -405,22 +405,53 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	}
 
 	// Account information
+	balancePct := 0.0
+	if ctx.Account.TotalEquity > 0 {
+		balancePct = (ctx.Account.AvailableBalance / ctx.Account.TotalEquity) * 100
+	}
 	if isZH {
-		sb.WriteString(fmt.Sprintf("账户: 权益 %.2f | 余额 %.2f (%.1f%%) | 盈亏 %+.2f%% | 保证金 %.1f%% | 持仓 %d\n\n",
+		sb.WriteString(fmt.Sprintf("账户: 权益 %.2f | 余额 %.2f (%.1f%%) | 盈亏 %+.2f%% | 保证金 %.1f%% | 持仓 %d\n",
 			ctx.Account.TotalEquity,
 			ctx.Account.AvailableBalance,
-			(ctx.Account.AvailableBalance/ctx.Account.TotalEquity)*100,
+			balancePct,
 			ctx.Account.TotalPnLPct,
 			ctx.Account.MarginUsedPct,
 			ctx.Account.PositionCount))
 	} else {
-		sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n\n",
+		sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n",
 			ctx.Account.TotalEquity,
 			ctx.Account.AvailableBalance,
-			(ctx.Account.AvailableBalance/ctx.Account.TotalEquity)*100,
+			balancePct,
 			ctx.Account.TotalPnLPct,
 			ctx.Account.MarginUsedPct,
 			ctx.Account.PositionCount))
+	}
+
+		// Total risk exposure summary
+	if len(ctx.Positions) > 0 {
+		var totalLongValue, totalShortValue, totalMargin float64
+		for _, pos := range ctx.Positions {
+			posValue := pos.Quantity * pos.MarkPrice
+			if posValue < 0 {
+				posValue = -posValue
+			}
+			totalMargin += pos.MarginUsed
+			if strings.EqualFold(pos.Side, "long") {
+				totalLongValue += posValue
+			} else {
+				totalShortValue += posValue
+			}
+		}
+		totalExposure := totalLongValue + totalShortValue
+		if isZH {
+			sb.WriteString(fmt.Sprintf("风险敞口: 总 %.0f USDT | 多 %.0f | 空 %.0f | 保证金 %.0f\n\n",
+				totalExposure, totalLongValue, totalShortValue, totalMargin))
+		} else {
+			sb.WriteString(fmt.Sprintf("Exposure: Total %.0f USDT | Long %.0f | Short %.0f | Margin %.0f\n\n",
+				totalExposure, totalLongValue, totalShortValue, totalMargin))
+		}
+	} else {
+		sb.WriteString("\n")
 	}
 
 	// Recently completed orders (placed before positions to ensure visibility)
@@ -445,8 +476,9 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 
 		if lang == LangChinese {
 			sb.WriteString("## 历史交易统计\n")
-			sb.WriteString(fmt.Sprintf("总交易: %d 笔 | 盈利因子: %.2f | 夏普比率: %.2f | 盈亏比: %.2f\n",
+			sb.WriteString(fmt.Sprintf("总交易: %d 笔 | 胜率: %.1f%% | 盈利因子: %.2f | 夏普比率: %.2f | 盈亏比: %.2f\n",
 				ctx.TradingStats.TotalTrades,
+				ctx.TradingStats.WinRate,
 				ctx.TradingStats.ProfitFactor,
 				ctx.TradingStats.SharpeRatio,
 				winLossRatio))
@@ -468,8 +500,9 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 			}
 		} else {
 			sb.WriteString("## Historical Trading Statistics\n")
-			sb.WriteString(fmt.Sprintf("Total Trades: %d | Profit Factor: %.2f | Sharpe: %.2f | Win/Loss Ratio: %.2f\n",
+			sb.WriteString(fmt.Sprintf("Total Trades: %d | Win Rate: %.1f%% | Profit Factor: %.2f | Sharpe: %.2f | Win/Loss Ratio: %.2f\n",
 				ctx.TradingStats.TotalTrades,
+				ctx.TradingStats.WinRate,
 				ctx.TradingStats.ProfitFactor,
 				ctx.TradingStats.SharpeRatio,
 				winLossRatio))
@@ -519,10 +552,21 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		positionSymbols[normalizedSymbol] = true
 	}
 
+	// Count displayable candidates (non-position + has data) for accurate header
+	displayableCount := 0
+	for _, coin := range ctx.CandidateCoins {
+		if positionSymbols[market.Normalize(coin.Symbol)] {
+			continue
+		}
+		if _, hasData := ctx.MarketDataMap[coin.Symbol]; hasData {
+			displayableCount++
+		}
+	}
+
 	if isZH {
-		sb.WriteString(fmt.Sprintf("## 候选币种 (%d 个)\n\n", len(ctx.MarketDataMap)))
+		sb.WriteString(fmt.Sprintf("## 候选币种 (%d 个)\n\n", displayableCount))
 	} else {
-		sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", len(ctx.MarketDataMap)))
+		sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", displayableCount))
 	}
 	displayedCount := 0
 	for _, coin := range ctx.CandidateCoins {
@@ -589,6 +633,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 
 func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Context) string {
 	var sb strings.Builder
+	isZH := e.GetLanguage() == LangChinese
 
 	holdingDuration := ""
 	if pos.UpdateTime > 0 {
@@ -608,10 +653,43 @@ func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Co
 		positionValue = -positionValue
 	}
 
-	sb.WriteString(fmt.Sprintf("%d. %s %s | Entry %.4f Current %.4f | Qty %.4f | Position Value %.2f USDT | PnL%+.2f%% | PnL Amount%+.2f USDT | Peak PnL%.2f%% | Leverage %dx | Margin %.0f | Liq Price %.4f%s\n\n",
+	sb.WriteString(fmt.Sprintf("%d. %s %s | Entry %.4f Current %.4f | Qty %.4f | Position Value %.2f USDT | PnL%+.2f%% | PnL Amount%+.2f USDT | Peak PnL %.2f%% | Leverage %dx | Margin %.0f | Liq Price %.4f%s",
 		index, pos.Symbol, strings.ToUpper(pos.Side),
 		pos.EntryPrice, pos.MarkPrice, pos.Quantity, positionValue, pos.UnrealizedPnLPct, pos.UnrealizedPnL, pos.PeakPnLPct,
 		pos.Leverage, pos.MarginUsed, pos.LiquidationPrice, holdingDuration))
+
+	// SL/TP display
+	if pos.StopLoss > 0 || pos.TakeProfit > 0 {
+		if isZH {
+			sb.WriteString(" | 止损/止盈: ")
+		} else {
+			sb.WriteString(" | SL/TP: ")
+		}
+		if pos.StopLoss > 0 {
+			sb.WriteString(fmt.Sprintf("%.4f", pos.StopLoss))
+		} else {
+			sb.WriteString("N/A")
+		}
+		sb.WriteString(" / ")
+		if pos.TakeProfit > 0 {
+			sb.WriteString(fmt.Sprintf("%.4f", pos.TakeProfit))
+		} else {
+			sb.WriteString("N/A")
+		}
+	}
+	sb.WriteString("\n")
+
+	// Entry signal snapshot
+	if pos.EntryRSI > 0 || pos.EntryMACD != 0 || pos.EntryATR14 > 0 {
+		if isZH {
+			sb.WriteString(fmt.Sprintf("   入场信号: RSI=%.1f | MACD=%+.4f | EMA20=%.4f | ATR14=%.4f\n",
+				pos.EntryRSI, pos.EntryMACD, pos.EntryEMA20, pos.EntryATR14))
+		} else {
+			sb.WriteString(fmt.Sprintf("   Entry Signals: RSI=%.1f | MACD=%+.4f | EMA20=%.4f | ATR14=%.4f\n",
+				pos.EntryRSI, pos.EntryMACD, pos.EntryEMA20, pos.EntryATR14))
+		}
+	}
+	sb.WriteString("\n")
 
 	if marketData, ok := ctx.MarketDataMap[pos.Symbol]; ok {
 		sb.WriteString(e.formatMarketData(marketData, ctx.Account.TotalEquity))
@@ -728,16 +806,27 @@ func (e *StrategyEngine) formatStructuredMarketData(data *market.Data, accountEq
 
 	// Position sizing reference (include equity and risk limits inline so AI can't mis-calculate)
 	rc := e.config.RiskControl
+	isBtcEth := data.Symbol == "BTCUSDT" || data.Symbol == "ETHUSDT"
 	if isZH {
-		altMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.AltcoinMaxPositionValueRatio, rc.AltcoinMaxPositionValueRatio)
-		btcEthMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.BTCETHMaxPositionValueRatio, rc.BTCETHMaxPositionValueRatio)
-		sb.WriteString(fmt.Sprintf("风控参考: 权益=%.0f USDT | 山寨币上限=%s | BTC/ETH上限=%s | 杠杆≤%dx\n\n",
-			accountEquity, altMax, btcEthMax, rc.AltcoinMaxLeverage))
+		if isBtcEth {
+			btcEthMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.BTCETHMaxPositionValueRatio, rc.BTCETHMaxPositionValueRatio)
+			sb.WriteString(fmt.Sprintf("风控参考: 权益=%.0f USDT | BTC/ETH上限=%s | 杠杆≤%dx\n\n",
+				accountEquity, btcEthMax, rc.BTCETHMaxLeverage))
+		} else {
+			altMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.AltcoinMaxPositionValueRatio, rc.AltcoinMaxPositionValueRatio)
+			sb.WriteString(fmt.Sprintf("风控参考: 权益=%.0f USDT | 山寨币上限=%s | 杠杆≤%dx\n\n",
+				accountEquity, altMax, rc.AltcoinMaxLeverage))
+		}
 	} else {
-		altMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.AltcoinMaxPositionValueRatio, rc.AltcoinMaxPositionValueRatio)
-		btcEthMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.BTCETHMaxPositionValueRatio, rc.BTCETHMaxPositionValueRatio)
-		sb.WriteString(fmt.Sprintf("Risk Limits: equity=%.0f USDT | altcoin max=%s | BTC/ETH max=%s | max leverage=%dx\n\n",
-			accountEquity, altMax, btcEthMax, rc.AltcoinMaxLeverage))
+		if isBtcEth {
+			btcEthMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.BTCETHMaxPositionValueRatio, rc.BTCETHMaxPositionValueRatio)
+			sb.WriteString(fmt.Sprintf("Risk Limits: equity=%.0f USDT | BTC/ETH max=%s | max leverage=%dx\n\n",
+				accountEquity, btcEthMax, rc.BTCETHMaxLeverage))
+		} else {
+			altMax := fmt.Sprintf("%.0f USDT (%.1fx)", accountEquity*rc.AltcoinMaxPositionValueRatio, rc.AltcoinMaxPositionValueRatio)
+			sb.WriteString(fmt.Sprintf("Risk Limits: equity=%.0f USDT | altcoin max=%s | max leverage=%dx\n\n",
+				accountEquity, altMax, rc.AltcoinMaxLeverage))
+		}
 	}
 
 	// Hot data line
@@ -907,8 +996,18 @@ func (e *StrategyEngine) formatSignalSummary(sb *strings.Builder, data *market.D
 	} else {
 		sb.WriteString(fmt.Sprintf("Volatility: %s", volLabel))
 	}
-	if signals.ATRPercentile > 0 {
-		sb.WriteString(fmt.Sprintf(" (ATR比=%.1fx)", signals.ATRPercentile))
+	if signals.ATR14Value > 0 && price > 0 {
+		atrPct := signals.ATR14Value / price * 100
+		if isZH {
+			sb.WriteString(fmt.Sprintf(" (ATR%%=%.2f%%", atrPct))
+		} else {
+			sb.WriteString(fmt.Sprintf(" (ATR%%=%.2f%%", atrPct))
+		}
+		if signals.ATRPercentile > 0 {
+			sb.WriteString(fmt.Sprintf(", 历史分位P%.0f)", signals.ATRPercentile*100))
+		} else {
+			sb.WriteString(")")
+		}
 	}
 
 	// Consolidation
@@ -937,18 +1036,46 @@ func (e *StrategyEngine) formatSignalSummary(sb *strings.Builder, data *market.D
 	} else {
 		sb.WriteString(fmt.Sprintf("Volume: %s", volRatioStr))
 	}
-	if signals.VolumeAnomaly {
+	if signals.VolumeRatio > 0 {
 		if isZH {
-			sb.WriteString(" (异常放量)")
+			switch {
+			case signals.VolumeRatio < 0.5:
+				sb.WriteString(" (20周期均量比, <0.5x)")
+			case signals.VolumeRatio < 0.8:
+				sb.WriteString(" (20周期均量比, 0.5-0.8x)")
+			case signals.VolumeRatio < 1.25:
+				sb.WriteString(" (20周期均量比, 0.8-1.25x)")
+			case signals.VolumeRatio < 2.0:
+				sb.WriteString(" (20周期均量比, 1.25-2x)")
+			default:
+				sb.WriteString(" (20周期均量比, >2x)")
+			}
 		} else {
-			sb.WriteString(" (anomaly)")
+			switch {
+			case signals.VolumeRatio < 0.5:
+				sb.WriteString(" (20-period avg ratio, <0.5x)")
+			case signals.VolumeRatio < 0.8:
+				sb.WriteString(" (20-period avg ratio, 0.5-0.8x)")
+			case signals.VolumeRatio < 1.25:
+				sb.WriteString(" (20-period avg ratio, 0.8-1.25x)")
+			case signals.VolumeRatio < 2.0:
+				sb.WriteString(" (20-period avg ratio, 1.25-2x)")
+			default:
+				sb.WriteString(" (20-period avg ratio, >2x)")
+			}
 		}
 	}
 	if signals.HasRecentSharpMove {
 		if isZH {
-			sb.WriteString(fmt.Sprintf(" | 急涨: %s %+.2f%%", sharpMoveZH(signals.SharpMoveDirection), signals.SharpMovePct))
+			sharpPrefix := "急变"
+				if signals.SharpMoveDirection == "up" {
+				sharpPrefix = "急涨"
+				} else if signals.SharpMoveDirection == "down" {
+				sharpPrefix = "急跌"
+				}
+				sb.WriteString(fmt.Sprintf(" | %s: %s %+.2f%% (近5根K线波动超1.5%%阈值)", sharpPrefix, sharpMoveZH(signals.SharpMoveDirection), signals.SharpMovePct))
 		} else {
-			sb.WriteString(fmt.Sprintf(" | Sharp: %s %+.2f%%", signals.SharpMoveDirection, signals.SharpMovePct))
+			sb.WriteString(fmt.Sprintf(" | Sharp: %s %+.2f%% (>1.5%% over 5 bars)", signals.SharpMoveDirection, signals.SharpMovePct))
 		}
 	}
 	sb.WriteString("\n")
@@ -960,8 +1087,327 @@ func (e *StrategyEngine) formatSignalSummary(sb *strings.Builder, data *market.D
 		} else {
 			sb.WriteString(fmt.Sprintf("Price-OI: %s", signals.PriceOIAlignment))
 		}
+		if signals.OIChangePct != 0 || signals.OIDeltaValue != 0 {
+			if isZH {
+				sb.WriteString(fmt.Sprintf(" (合约%+.2f%% | 价值%+.0f USDT)", signals.OIChangePct, signals.OIDeltaValue))
+			} else {
+				sb.WriteString(fmt.Sprintf(" (contracts %+.2f%% | value %+.0f USDT)", signals.OIChangePct, signals.OIDeltaValue))
+			}
+		}
+		if isZH {
+			switch signals.PriceOIAlignment {
+			case "price_up_oi_up":
+				sb.WriteString(" (价格上涨+持仓增加, 多头主动加仓, 趋势健康)")
+			case "price_up_oi_down":
+				sb.WriteString(" (价格上涨+持仓减少, 空头回补, 上涨动能存疑)")
+			case "price_down_oi_up":
+				sb.WriteString(" (价格下跌+持仓增加, 空头主动加仓, 趋势健康)")
+			case "price_down_oi_down":
+				sb.WriteString(" (价格下跌+持仓减少, 多头离场, 下跌动能存疑)")
+			}
+		} else {
+			switch signals.PriceOIAlignment {
+			case "price_up_oi_up":
+				sb.WriteString(" (price up + OI up, longs actively adding, trend healthy)")
+			case "price_up_oi_down":
+				sb.WriteString(" (price up + OI down, short covering, momentum doubtful)")
+			case "price_down_oi_up":
+				sb.WriteString(" (price down + OI up, shorts actively adding, trend healthy)")
+			case "price_down_oi_down":
+				sb.WriteString(" (price down + OI down, longs exiting, momentum doubtful)")
+			}
+		}
+			sb.WriteString("\n")
+	}
+
+	// Funding rate
+	if data.FundingRate != 0 {
+		if isZH {
+			if data.FundingRate > 0 {
+				sb.WriteString(fmt.Sprintf("资金费率: %+.4f%% (多头付费, 做空可收取费用, 持仓成本有利)\n", data.FundingRate*100))
+			} else {
+				sb.WriteString(fmt.Sprintf("资金费率: %+.4f%% (空头付费, 做多可收取费用, 持仓成本有利)\n", data.FundingRate*100))
+			}
+		} else {
+			if data.FundingRate > 0 {
+				sb.WriteString(fmt.Sprintf("Funding Rate: %+.4f%% (longs pay, short receives, favorable cost)\n", data.FundingRate*100))
+			} else {
+				sb.WriteString(fmt.Sprintf("Funding Rate: %+.4f%% (shorts pay, long receives, favorable cost)\n", data.FundingRate*100))
+			}
+		}
+	}
+
+	// ATR absolute value
+	if signals.ATR14Value > 0 && price > 0 {
+		atrPct := signals.ATR14Value / price * 100
+		if isZH {
+			sb.WriteString(fmt.Sprintf("ATR14: %.4f (14期真实波幅, 约占价格%.2f%%)\n", signals.ATR14Value, atrPct))
+		} else {
+			sb.WriteString(fmt.Sprintf("ATR14: %.4f (14-period ATR, ~%.2f%% of price)\n", signals.ATR14Value, atrPct))
+		}
+	}
+
+	// Multi-timeframe volume
+	if signals.VolumeRatio1h > 0 || signals.VolumeRatio4h > 0 {
+		if isZH {
+			sb.WriteString("成交量分布: 15M=" + volRatioStr)
+			if signals.VolumeRatio1h > 0 {
+				label := "0.8-1.25x"
+				switch {
+				case signals.VolumeRatio1h < 0.5:
+					label = "<0.5x"
+				case signals.VolumeRatio1h < 0.8:
+					label = "0.5-0.8x"
+				case signals.VolumeRatio1h < 1.25:
+					label = "0.8-1.25x"
+				case signals.VolumeRatio1h < 2.0:
+					label = "1.25-2x"
+				default:
+					label = ">2x"
+				}
+				sb.WriteString(fmt.Sprintf(" | 1H=%.1fx(%s)", signals.VolumeRatio1h, label))
+			}
+			if signals.VolumeRatio4h > 0 {
+				label := "0.8-1.25x"
+				switch {
+				case signals.VolumeRatio4h < 0.5:
+					label = "<0.5x"
+				case signals.VolumeRatio4h < 0.8:
+					label = "0.5-0.8x"
+				case signals.VolumeRatio4h < 1.25:
+					label = "0.8-1.25x"
+				case signals.VolumeRatio4h < 2.0:
+					label = "1.25-2x"
+				default:
+					label = ">2x"
+				}
+				sb.WriteString(fmt.Sprintf(" | 4H=%.1fx(%s)", signals.VolumeRatio4h, label))
+			}
+			allLowZH := true
+			if signals.VolumeRatio > 0 && signals.VolumeRatio >= 0.5 {
+				allLowZH = false
+			}
+			if signals.VolumeRatio1h > 0 && signals.VolumeRatio1h >= 0.5 {
+				allLowZH = false
+			}
+			if signals.VolumeRatio4h > 0 && signals.VolumeRatio4h >= 0.5 {
+				allLowZH = false
+			}
+			hasAnyVolZH := signals.VolumeRatio > 0 || signals.VolumeRatio1h > 0 || signals.VolumeRatio4h > 0
+			if hasAnyVolZH && allLowZH {
+				sb.WriteString(" → 各周期均<0.5x")
+			}
+		} else {
+			sb.WriteString("Volume Dist: 15M=" + volRatioStr)
+			if signals.VolumeRatio1h > 0 {
+				label := "0.8-1.25x"
+				switch {
+				case signals.VolumeRatio1h < 0.5:
+					label = "<0.5x"
+				case signals.VolumeRatio1h < 0.8:
+					label = "0.5-0.8x"
+				case signals.VolumeRatio1h < 1.25:
+					label = "0.8-1.25x"
+				case signals.VolumeRatio1h < 2.0:
+					label = "1.25-2x"
+				default:
+					label = ">2x"
+				}
+				sb.WriteString(fmt.Sprintf(" | 1H=%.1fx(%s)", signals.VolumeRatio1h, label))
+			}
+			if signals.VolumeRatio4h > 0 {
+				label := "0.8-1.25x"
+				switch {
+				case signals.VolumeRatio4h < 0.5:
+					label = "<0.5x"
+				case signals.VolumeRatio4h < 0.8:
+					label = "0.5-0.8x"
+				case signals.VolumeRatio4h < 1.25:
+					label = "0.8-1.25x"
+				case signals.VolumeRatio4h < 2.0:
+					label = "1.25-2x"
+				default:
+					label = ">2x"
+				}
+				sb.WriteString(fmt.Sprintf(" | 4H=%.1fx(%s)", signals.VolumeRatio4h, label))
+			}
+			allLowEN := true
+			if signals.VolumeRatio > 0 && signals.VolumeRatio >= 0.5 {
+				allLowEN = false
+			}
+			if signals.VolumeRatio1h > 0 && signals.VolumeRatio1h >= 0.5 {
+				allLowEN = false
+			}
+			if signals.VolumeRatio4h > 0 && signals.VolumeRatio4h >= 0.5 {
+				allLowEN = false
+			}
+			hasAnyVolEN := signals.VolumeRatio > 0 || signals.VolumeRatio1h > 0 || signals.VolumeRatio4h > 0
+			if hasAnyVolEN && allLowEN {
+				sb.WriteString(" → all TFs <0.5x")
+			}
+		}
 		sb.WriteString("\n")
 	}
+
+	// OBV trend
+	if signals.OBVTrend != "" {
+		obvLabel := signals.OBVTrend
+		priceDown := data.PriceChange1h < 0
+		if isZH {
+			obvLabel = obvTrendZH(signals.OBVTrend)
+			sb.WriteString(fmt.Sprintf("OBV趋势: %s", obvLabel))
+			switch signals.OBVTrend {
+			case "rising":
+				if priceDown {
+					sb.WriteString(" (价跌量增, 量价背离, 空头信号减弱, 需警惕反弹)")
+				} else {
+					sb.WriteString(" (价涨量增, 量价齐升, 多头信号健康)")
+				}
+			case "falling":
+				if priceDown {
+					sb.WriteString(" (价跌量减, 空头趋势获成交量确认)")
+				} else {
+					sb.WriteString(" (价涨量减, 量价背离, 多头信号减弱)")
+				}
+			case "flat":
+				sb.WriteString(" (量能平稳, 趋势未获成交量确认)")
+			}
+		} else {
+			sb.WriteString(fmt.Sprintf("OBV Trend: %s", obvLabel))
+			switch signals.OBVTrend {
+			case "rising":
+				if priceDown {
+					sb.WriteString(" (price down + volume up, bearish divergence, short signal weakening)")
+				} else {
+					sb.WriteString(" (price up + volume up, healthy momentum)")
+				}
+			case "falling":
+				if priceDown {
+					sb.WriteString(" (price down + volume down, bearish trend confirmed)")
+				} else {
+					sb.WriteString(" (price up + volume down, bullish divergence, long signal weakening)")
+				}
+			case "flat":
+				sb.WriteString(" (volume flat, trend lacks volume confirmation)")
+			}
+		}
+		// VWAP ratio
+		if signals.VWAPRatio > 0 {
+			vwapDev := (signals.VWAPRatio - 1.0) * 100
+			if isZH {
+				if vwapDev > 0 {
+					sb.WriteString(fmt.Sprintf(" | VWAP比=%.4f (高于VWAP %.2f%%, 多方占优)", signals.VWAPRatio, vwapDev))
+				} else {
+					sb.WriteString(fmt.Sprintf(" | VWAP比=%.4f (低于VWAP %.2f%%, 空方略占优)", signals.VWAPRatio, -vwapDev))
+				}
+			} else {
+				if vwapDev > 0 {
+					sb.WriteString(fmt.Sprintf(" | VWAP Ratio=%.4f (above VWAP by %.2f%%, bulls dominant)", signals.VWAPRatio, vwapDev))
+				} else {
+					sb.WriteString(fmt.Sprintf(" | VWAP Ratio=%.4f (below VWAP by %.2f%%, bears dominant)", signals.VWAPRatio, -vwapDev))
+				}
+			}
+		}
+		sb.WriteString("\n")
+	}
+
+	// RSI divergence
+	hasAlert := signals.RSIDivergenceAlert != "" && signals.RSIDivergenceAlert != "无"
+	if hasAlert || signals.RSIBullishDiv || signals.RSIBearishDiv {
+		if isZH {
+			sb.WriteString("RSI背离(15M): ")
+		} else {
+			sb.WriteString("RSI Divergence(15M): ")
+		}
+		if hasAlert {
+			if isZH {
+				sb.WriteString(signals.RSIDivergenceAlert)
+			} else {
+				switch signals.RSIDivergenceAlert {
+				case "底背离预警":
+					sb.WriteString("Bullish divergence alert")
+				case "顶背离预警":
+					sb.WriteString("Bearish divergence alert")
+				default:
+					sb.WriteString(signals.RSIDivergenceAlert)
+				}
+			}
+		}
+		if signals.RSIBullishDiv {
+			if hasAlert {
+				sb.WriteString(" | ")
+			}
+			if isZH {
+				sb.WriteString("看多 (价格创新低但RSI抬升, 下跌动能衰竭)")
+			} else {
+				sb.WriteString("Bullish (price lower low + RSI higher low, bearish momentum fading)")
+			}
+		}
+		if signals.RSIBearishDiv {
+			if hasAlert || signals.RSIBullishDiv {
+				sb.WriteString(" | ")
+			}
+			if isZH {
+				sb.WriteString("看空 (价格创新高但RSI下降, 上涨动能衰竭)")
+			} else {
+				sb.WriteString("Bearish (price higher high + RSI lower high, bullish momentum fading)")
+			}
+		}
+		sb.WriteString("\n")
+	}
+
+	// BTC correlation
+	if signals.BTCCorrelation != 0 {
+		corrLabel := correlationLabel(signals.BTCCorrelation, isZH)
+		if isZH {
+			if signals.BTCCorrelation > 0 {
+				sb.WriteString(fmt.Sprintf("BTC相关性: %.2f (%s, BTC若反向波动则本币大概率跟随, 注意系统性风险)\n", signals.BTCCorrelation, corrLabel))
+			} else {
+				sb.WriteString(fmt.Sprintf("BTC相关性: %.2f (%s, BTC与本币走势相反, 注意对冲机会)\n", signals.BTCCorrelation, corrLabel))
+			}
+		} else {
+			if signals.BTCCorrelation > 0 {
+				sb.WriteString(fmt.Sprintf("BTC Correlation: %.2f (%s, if BTC reverses this coin likely follows, watch systemic risk)\n", signals.BTCCorrelation, corrLabel))
+			} else {
+				sb.WriteString(fmt.Sprintf("BTC Correlation: %.2f (%s, inverse correlation, hedge opportunity)\n", signals.BTCCorrelation, corrLabel))
+			}
+		}
+	}
+}
+
+// correlationLabel returns a human-readable label for Pearson correlation coefficient.
+func correlationLabel(r float64, isZH bool) string {
+	absR := r
+	if absR < 0 {
+		absR = -absR
+	}
+	var strength string
+	if isZH {
+		switch {
+		case absR < 0.3:
+			strength = "弱相关"
+		case absR < 0.7:
+			strength = "中等相关"
+		default:
+			strength = "强相关"
+		}
+		if r > 0 {
+			return "正" + strength
+		}
+		return "负" + strength
+	}
+	switch {
+	case absR < 0.3:
+		strength = "weak"
+	case absR < 0.7:
+		strength = "moderate"
+	default:
+		strength = "strong"
+	}
+	if r > 0 {
+		return "positive " + strength
+	}
+	return "negative " + strength
 }
 
 // biasDescription converts a bias label to a human-readable description.
@@ -1054,6 +1500,19 @@ func sharpMoveZH(v string) string {
 	}
 }
 
+func obvTrendZH(v string) string {
+	switch v {
+	case "rising":
+		return "上升"
+	case "falling":
+		return "下降"
+	case "flat":
+		return "持平"
+	default:
+		return v
+	}
+}
+
 func (e *StrategyEngine) formatMarketData(data *market.Data, accountEquity float64) string {
 	// Structured signal summary mode: pre-compute local signals, attach only 3 recent klines for verification
 	if e.config.EnableStructuredPrompt {
@@ -1108,28 +1567,28 @@ func (e *StrategyEngine) formatMarketData(data *market.Data, accountEquity float
 			sb.WriteString(fmt.Sprintf("Intraday series (%s intervals, oldest → latest):\n\n", klineConfig.PrimaryTimeframe))
 
 			if len(data.IntradaySeries.MidPrices) > 0 {
-				sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.IntradaySeries.MidPrices)))
+				sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.MidPrices, 5))))
 			}
 
 			if indicators.EnableEMA && len(data.IntradaySeries.EMA20Values) > 0 {
-				sb.WriteString(fmt.Sprintf("EMA indicators (20-period): %s\n\n", formatFloatSlice(data.IntradaySeries.EMA20Values)))
+				sb.WriteString(fmt.Sprintf("EMA indicators (20-period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.EMA20Values, 5))))
 			}
 
 			if indicators.EnableMACD && len(data.IntradaySeries.MACDValues) > 0 {
-				sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(data.IntradaySeries.MACDValues)))
+				sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.MACDValues, 5))))
 			}
 
 			if indicators.EnableRSI {
 				if len(data.IntradaySeries.RSI7Values) > 0 {
-					sb.WriteString(fmt.Sprintf("RSI indicators (7-Period): %s\n\n", formatFloatSlice(data.IntradaySeries.RSI7Values)))
+					sb.WriteString(fmt.Sprintf("RSI indicators (7-Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.RSI7Values, 5))))
 				}
 				if len(data.IntradaySeries.RSI14Values) > 0 {
-					sb.WriteString(fmt.Sprintf("RSI indicators (14-Period): %s\n\n", formatFloatSlice(data.IntradaySeries.RSI14Values)))
+					sb.WriteString(fmt.Sprintf("RSI indicators (14-Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.RSI14Values, 5))))
 				}
 			}
 
 			if indicators.EnableVolume && len(data.IntradaySeries.Volume) > 0 {
-				sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(data.IntradaySeries.Volume)))
+				sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.Volume, 5))))
 			}
 
 			if indicators.EnableATR {
@@ -1156,11 +1615,11 @@ func (e *StrategyEngine) formatMarketData(data *market.Data, accountEquity float
 			}
 
 			if indicators.EnableMACD && len(data.LongerTermContext.MACDValues) > 0 {
-				sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(data.LongerTermContext.MACDValues)))
+				sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(tailFloatSlice(data.LongerTermContext.MACDValues, 5))))
 			}
 
 			if indicators.EnableRSI && len(data.LongerTermContext.RSI14Values) > 0 {
-				sb.WriteString(fmt.Sprintf("RSI indicators (14-Period): %s\n\n", formatFloatSlice(data.LongerTermContext.RSI14Values)))
+				sb.WriteString(fmt.Sprintf("RSI indicators (14-Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.LongerTermContext.RSI14Values, 5))))
 			}
 		}
 	}
@@ -1171,7 +1630,12 @@ func (e *StrategyEngine) formatMarketData(data *market.Data, accountEquity float
 func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
 	if len(data.Klines) > 0 {
 		sb.WriteString("Time(UTC)      Open      High      Low       Close     Volume\n")
-		for i, k := range data.Klines {
+		start := 0
+		if len(data.Klines) > 3 {
+			start = len(data.Klines) - 3
+		}
+		for i := start; i < len(data.Klines); i++ {
+			k := data.Klines[i]
 			t := time.Unix(k.Time/1000, 0).UTC()
 			timeStr := t.Format("01-02 15:04")
 			marker := ""
@@ -1183,31 +1647,31 @@ func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *ma
 		}
 		sb.WriteString("\n")
 	} else if len(data.MidPrices) > 0 {
-		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
+		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(tailFloatSlice(data.MidPrices, 5))))
 		if indicators.EnableVolume && len(data.Volume) > 0 {
-			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(data.Volume)))
+			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(tailFloatSlice(data.Volume, 5))))
 		}
 	}
 
 	if indicators.EnableEMA {
 		if len(data.EMA20Values) > 0 {
-			sb.WriteString(fmt.Sprintf("EMA20: %s\n", formatFloatSlice(data.EMA20Values)))
+			sb.WriteString(fmt.Sprintf("EMA20: %s\n", formatFloatSlice(tailFloatSlice(data.EMA20Values, 5))))
 		}
 		if len(data.EMA50Values) > 0 {
-			sb.WriteString(fmt.Sprintf("EMA50: %s\n", formatFloatSlice(data.EMA50Values)))
+			sb.WriteString(fmt.Sprintf("EMA50: %s\n", formatFloatSlice(tailFloatSlice(data.EMA50Values, 5))))
 		}
 	}
 
 	if indicators.EnableMACD && len(data.MACDValues) > 0 {
-		sb.WriteString(fmt.Sprintf("MACD: %s\n", formatFloatSlice(data.MACDValues)))
+		sb.WriteString(fmt.Sprintf("MACD: %s\n", formatFloatSlice(tailFloatSlice(data.MACDValues, 5))))
 	}
 
 	if indicators.EnableRSI {
 		if len(data.RSI7Values) > 0 {
-			sb.WriteString(fmt.Sprintf("RSI7: %s\n", formatFloatSlice(data.RSI7Values)))
+			sb.WriteString(fmt.Sprintf("RSI7: %s\n", formatFloatSlice(tailFloatSlice(data.RSI7Values, 5))))
 		}
 		if len(data.RSI14Values) > 0 {
-			sb.WriteString(fmt.Sprintf("RSI14: %s\n", formatFloatSlice(data.RSI14Values)))
+			sb.WriteString(fmt.Sprintf("RSI14: %s\n", formatFloatSlice(tailFloatSlice(data.RSI14Values, 5))))
 		}
 	}
 
@@ -1216,9 +1680,9 @@ func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *ma
 	}
 
 	if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
-		sb.WriteString(fmt.Sprintf("BOLL Upper: %s\n", formatFloatSlice(data.BOLLUpper)))
-		sb.WriteString(fmt.Sprintf("BOLL Middle: %s\n", formatFloatSlice(data.BOLLMiddle)))
-		sb.WriteString(fmt.Sprintf("BOLL Lower: %s\n", formatFloatSlice(data.BOLLLower)))
+		sb.WriteString(fmt.Sprintf("BOLL Upper: %s\n", formatFloatSlice(tailFloatSlice(data.BOLLUpper, 5))))
+		sb.WriteString(fmt.Sprintf("BOLL Middle: %s\n", formatFloatSlice(tailFloatSlice(data.BOLLMiddle, 5))))
+		sb.WriteString(fmt.Sprintf("BOLL Lower: %s\n", formatFloatSlice(tailFloatSlice(data.BOLLLower, 5))))
 	}
 
 	sb.WriteString("\n")
@@ -1364,6 +1828,14 @@ func formatFloatSlice(values []float64) string {
 		strValues[i] = fmt.Sprintf("%.4f", v)
 	}
 	return "[" + strings.Join(strValues, ", ") + "]"
+}
+
+// tailFloatSlice returns the last n elements of a float64 slice.
+func tailFloatSlice(values []float64, n int) []float64 {
+	if len(values) <= n {
+		return values
+	}
+	return values[len(values)-n:]
 }
 
 // getTrendLabel returns a trend label based on 1H EMA20 and MACD.

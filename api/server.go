@@ -369,6 +369,14 @@ Returns: [{"id":"<string>","symbol":"<string>","action":"open_long|open_short|cl
 				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>
 Returns the most recent AI decision for each symbol analyzed in the last scan cycle.`,
 				s.handleLatestDecisions)
+			s.routeWithSchema(protected, "GET", "/signal-debug", "List signal debug Markdown files for a trader",
+				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>
+Returns: [{"name":"BTCUSDT_cycle4.md","size":<int>,"modified_at":"<RFC3339>","download_url":"<string>"}]`,
+				s.handleListSignalDebugFiles)
+			s.routeWithSchema(protected, "GET", "/signal-debug/download", "Download a signal debug Markdown file",
+				`Query: ?trader_id=<EXACT trader_id>&file=<filename>
+Returns: text/markdown attachment`,
+				s.handleDownloadSignalDebugFile)
 			s.routeWithSchema(protected, "GET", "/statistics", "Trading performance statistics",
 				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>
 Returns: {"total_trades":<int>,"winning_trades":<int>,"win_rate":<float>,"total_pnl":<float>,"sharpe_ratio":<float>,"max_drawdown":<float>}`,

@@ -118,7 +118,7 @@ func (at *AutoTrader) checkPositionDrawdown() {
 					if side == "short" {
 						closeAction = "close_short"
 					}
-					at.recordAndConfirmOrder(orderResult, symbol, closeAction, qty, markPrice, 0, entryPriceDB)
+					at.recordAndConfirmOrder(orderResult, symbol, closeAction, qty, markPrice, 0, entryPriceDB, nil)
 				}
 			}
 		} else if currentPnLPct > 5.0 {
@@ -379,7 +379,7 @@ func (at *AutoTrader) enforceTrendDecay(ctx *kernel.Context) {
 						closeAction = "close_short"
 					}
 					markPrice := md.CurrentPrice
-					at.recordAndConfirmOrder(orderResult, symbol, closeAction, qty, markPrice, 0, entryPriceDB)
+					at.recordAndConfirmOrder(orderResult, symbol, closeAction, qty, markPrice, 0, entryPriceDB, nil)
 				}
 			}
 		}

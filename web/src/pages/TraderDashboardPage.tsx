@@ -783,7 +783,7 @@ export function TraderDashboardPage({
                         >
                             {decisions && decisions.length > 0 ? (
                                 decisions.map((decision, i) => (
-                                    <DecisionCard key={i} decision={decision} language={language} onSymbolClick={handleSymbolClick} />
+                                    <DecisionCard key={i} decision={decision} language={language} traderId={selectedTraderId} onSymbolClick={handleSymbolClick} />
                                 ))
                             ) : decisionsFailed ? (
                                 <div className="py-16 text-center text-nofx-text-muted opacity-60">

@@ -1,0 +1,217 @@
+05-11 00:34:12 [INFO] nofx/main.go:33 ╔════════════════════════════════════════════════════════════╗
+05-11 00:34:12 [INFO] nofx/main.go:34 ║           🚀 NOFX - AI-Powered Trading System              ║
+05-11 00:34:12 [INFO] nofx/main.go:35 ╚════════════════════════════════════════════════════════════╝
+05-11 00:34:12 [INFO] nofx/main.go:40 ✅ Configuration loaded
+05-11 00:34:12 [INFO] nofx/main.go:43 🔐 Initializing encryption service...
+05-11 00:34:12 [INFO] nofx/main.go:49 ✅ Encryption service initialized successfully
+05-11 00:34:12 [INFO] nofx/main.go:65 📋 Initializing database (sqlite)...
+05-11 00:34:12 [INFO] store/store.go:99 ✅ Database initialized (GORM, SQLite)
+05-11 00:34:12 [INFO] nofx/main.go:90 🔑 JWT secret configured
+05-11 00:34:12 [INFO] nofx/main.go:98 📊 Using CoinAnk API for all market data (WebSocket cache disabled)
+05-11 00:34:12 [INFO] manager/trader_manager.go:520 📋 Found 1 users, loading all trader configurations...
+05-11 00:34:12 [INFO] manager/trader_manager.go:530 📋 User fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e: 1 traders
+05-11 00:34:12 [INFO] manager/trader_manager.go:534 📋 Total loaded trader configurations: 1
+05-11 00:34:12 [INFO] manager/trader_manager.go:629 ✓ Trader test1 loaded strategy config: 均衡策略
+05-11 00:34:12 [INFO] manager/trader_manager.go:658 📊 Loading trader test1: ScanIntervalMinutes=5 (from DB), ScanInterval=5m0s
+05-11 00:34:12 [INFO] provider/deepseek.go:51 🔧 [MCP] DeepSeek API Key: sk-7...8284
+05-11 00:34:12 [INFO] provider/deepseek.go:55 🔧 [MCP] DeepSeek using custom BaseURL: https://api.deepseek.com
+05-11 00:34:12 [INFO] provider/deepseek.go:61 🔧 [MCP] DeepSeek using custom Model: deepseek-v4-flash
+05-11 00:34:12 [INFO] trader/auto_trader.go:262 🤖 [test1] Using deepseek AI
+05-11 00:34:12 [INFO] trader/auto_trader.go:265 🔧 [test1] Custom config - URL: https://api.deepseek.com, Model: deepseek-v4-flash
+05-11 00:34:12 [INFO] trader/auto_trader.go:282 📊 [test1] Position mode: Cross Margin
+05-11 00:34:12 [INFO] trader/auto_trader.go:286 🏦 [test1] Using Binance Futures trading
+05-11 00:34:13 [INFO] binance/futures.go:121 ⏱ Binance server time synced, offset 81ms
+05-11 00:34:13 [INFO] binance/futures.go:82 ⚠️ Failed to set dual-side position mode: <APIError> code=-4067, msg=Position side cannot be changed if there exists open orders. (ignore this warning if already in dual-side mode)
+05-11 00:34:13 [INFO] trader/auto_trader.go:376 📊 [test1] Decision records will be stored to database
+05-11 00:34:13 [INFO] kernel/engine.go:261 🔗 NofxOS data routed through claw402 (https://claw402.ai)
+05-11 00:34:13 [INFO] trader/auto_trader.go:390 ✓ [test1] Using strategy engine (strategy configuration loaded)
+05-11 00:34:13 [INFO] manager/trader_manager.go:734 ✓ Trader 'test1' (deepseek + binance/主账户) loaded to memory
+05-11 00:34:13 [INFO] manager/trader_manager.go:738 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] 🔄 Auto-starting trader (was running before shutdown)...
+05-11 00:34:13 [INFO] manager/trader_manager.go:748 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] ✅ Trader auto-started successfully
+05-11 00:34:13 [INFO] manager/trader_manager.go:607 ✓ Successfully loaded 1 traders to memory
+05-11 00:34:13 [INFO] trader/auto_trader.go:441 🚀 AI-driven automatic trading system started
+05-11 00:34:13 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] 💰 Initial balance: 104.64 USDT
+05-11 00:34:13 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] ⚙️  Scan interval: 5m0s
+05-11 00:34:13 [INFO] trader/auto_trader.go:444 🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.
+05-11 00:34:13 [INFO] binance/order_sync.go:370 🔄 Binance order sync started (interval: 30s)
+05-11 00:34:13 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] 🔄 Binance order+position sync enabled (every 30s)
+05-11 00:34:13 [INFO] trader/auto_trader_loop.go:18 
+======================================================================
+
+05-11 00:34:13 [INFO] trader/auto_trader_loop.go:19 ⏰ 2026-05-11 00:34:13 - AI decision cycle #1
+05-11 00:34:13 [INFO] trader/auto_trader_loop.go:20 ======================================================================
+05-11 00:34:13 [INFO] binance/futures_account.go:25 🔄 Cache expired, calling Binance API to get account balance...
+05-11 00:34:13 [INFO] nofx/main.go:114 🤖 AI Trader Configurations in Database:
+05-11 00:34:13 [INFO] nofx/main.go:116   (No trader configurations, please create via Web interface)
+05-11 00:34:13 [INFO] binance/order_sync.go:355 🔄 Running initial Binance order sync...
+05-11 00:34:13 [INFO] trader/auto_trader_risk.go:19 📊 Started position drawdown monitoring (check every minute)
+2026/05/11 00:34:13 INFO starting NOFXi agent...
+05-11 00:34:13 [INFO] api/server.go:600 🌐 API server starting at http://localhost:8080
+05-11 00:34:13 [INFO] api/server.go:601 📊 API Documentation:
+05-11 00:34:13 [INFO] api/server.go:602   • GET  /api/health           - Health check
+05-11 00:34:13 [INFO] api/server.go:603   • GET  /api/traders          - Public AI trader leaderboard top 50 (no auth required)
+05-11 00:34:13 [INFO] api/server.go:604   • GET  /api/competition      - Public competition data (no auth required)
+05-11 00:34:13 [INFO] api/server.go:605   • GET  /api/top-traders      - Top 5 trader data (no auth required, for performance comparison)
+05-11 00:34:13 [INFO] api/server.go:606   • GET  /api/equity-history?trader_id=xxx - Public return rate historical data (no auth required, for competition)
+05-11 00:34:13 [INFO] api/server.go:607   • GET  /api/equity-history-batch?trader_ids=a,b,c - Batch get historical data (no auth required, performance comparison optimization)
+05-11 00:34:13 [INFO] api/server.go:608   • GET  /api/traders/:id/public-config - Public trader config (no auth required, no sensitive info)
+05-11 00:34:13 [INFO] api/server.go:609   • POST /api/traders          - Create new AI trader
+05-11 00:34:13 [INFO] api/server.go:610   • DELETE /api/traders/:id    - Delete AI trader
+05-11 00:34:13 [INFO] api/server.go:611   • POST /api/traders/:id/start - Start AI trader
+05-11 00:34:13 [INFO] api/server.go:612   • POST /api/traders/:id/stop  - Stop AI trader
+05-11 00:34:13 [INFO] api/server.go:613   • GET  /api/models           - Get AI model config
+05-11 00:34:13 [INFO] api/server.go:614   • PUT  /api/models           - Update AI model config
+05-11 00:34:13 [INFO] api/server.go:615   • GET  /api/exchanges        - Get exchange config
+05-11 00:34:13 [INFO] api/server.go:616   • PUT  /api/exchanges        - Update exchange config
+05-11 00:34:13 [INFO] api/server.go:617   • GET  /api/status?trader_id=xxx     - Specified trader's system status
+05-11 00:34:13 [INFO] api/server.go:618   • GET  /api/account?trader_id=xxx    - Specified trader's account info
+05-11 00:34:13 [INFO] api/server.go:619   • GET  /api/positions?trader_id=xxx  - Specified trader's position list
+05-11 00:34:13 [INFO] api/server.go:620   • GET  /api/decisions?trader_id=xxx  - Specified trader's decision log
+05-11 00:34:13 [INFO] api/server.go:621   • GET  /api/decisions/latest?trader_id=xxx - Specified trader's latest decisions
+05-11 00:34:13 [INFO] api/server.go:622   • GET  /api/statistics?trader_id=xxx - Specified trader's statistics
+05-11 00:34:13 [INFO] api/server.go:623   • GET  /api/performance?trader_id=xxx - Specified trader's AI learning performance analysis
+05-11 00:34:13 [INFO] api/server.go:624 
+05-11 00:34:13 [INFO] binance/order_sync.go:49 📅 Recovered last sync time from DB: 2026-05-10 16:22:08 (UTC)
+2026/05/11 00:34:13 WARN no enabled AI model found for store user store_user_id=default error="please configure an available AI model in the system first"
+2026/05/11 00:34:13 WARN no AI client — agent will have limited capabilities store_user_id=default
+05-11 00:34:13 [INFO] binance/order_sync.go:60 🔄 Syncing Binance trades from: 2026-05-10 16:22:08 (UTC) [ms: 1778430128812, now: 1778430853739]
+2026/05/11 00:34:13 INFO NOFXi agent is online 🚀
+05-11 00:34:13 [INFO] nofx/main.go:161 ✅ System started successfully, waiting for trading commands...
+05-11 00:34:13 [INFO] nofx/main.go:162 📌 Tip: Use Ctrl+C to stop the system
+05-11 00:34:13 [INFO] telegram/bot.go:27 Telegram bot disabled (no token configured), waiting for reload signal...
+05-11 00:34:14 [INFO] binance/futures_account.go:37 ✓ Binance API returned: total balance=105.67694178, available=88.53891755, unrealized PnL=0.40179987
+05-11 00:34:14 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:34:14 [INFO] binance/order_sync.go:80   📋 COMMISSION symbols found: 0 - []
+05-11 00:34:14 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:34:14 [INFO] binance/order_sync.go:88   📋 Position symbols found: 1 - [BIOUSDT]
+05-11 00:34:14 [INFO] binance/order_sync.go:95   📋 Recent fill symbols found: 0 - []
+05-11 00:34:14 [INFO] binance/order_sync.go:108   📋 REALIZED_PNL symbols found: 0 - []
+05-11 00:34:14 [INFO] binance/order_sync.go:127 📊 Found 1 symbols with new trades: [BIOUSDT]
+05-11 00:34:14 [INFO] binance/order_sync.go:154 📥 Received 0 trades from Binance (1 API calls)
+05-11 00:34:14 [INFO] kernel/engine.go:907    🚫 1000PEPEUSDT excluded: price 0.0044 < 0.01 (micro-cap manipulation risk)
+05-11 00:34:14 [INFO] kernel/engine.go:901    🚫 INXUSDT excluded: volatility 44.6% > 30% (casino coin)
+05-11 00:34:14 [INFO] kernel/engine.go:901    🚫 LAYERUSDT excluded: volatility 62.6% > 30% (casino coin)
+05-11 00:34:14 [INFO] kernel/engine.go:901    🚫 QUSDT excluded: volatility 30.5% > 30% (casino coin)
+05-11 00:34:14 [INFO] kernel/engine.go:901    🚫 BILLUSDT excluded: volatility 32.0% > 30% (casino coin)
+05-11 00:34:14 [INFO] kernel/engine.go:901    🚫 1000XECUSDT excluded: volatility 37.7% > 30% (casino coin)
+05-11 00:34:14 [INFO] kernel/engine.go:1004    📊 smart_screen #1: SUIUSDT | score=7933.4 momentum=19.66% vol=20.72% funding=0.0052%
+05-11 00:34:14 [INFO] kernel/engine.go:1004    📊 smart_screen #2: UNIUSDT | score=3482.9 momentum=12.15% vol=14.79% funding=0.0074%
+05-11 00:34:14 [INFO] kernel/engine.go:1004    📊 smart_screen #3: TAOUSDT | score=771.4 momentum=5.34% vol=7.57% funding=0.0050%
+05-11 00:34:14 [INFO] kernel/engine.go:1004    📊 smart_screen #4: FILUSDT | score=176.2 momentum=1.83% vol=5.15% funding=0.0037%
+05-11 00:34:14 [INFO] kernel/engine.go:1004    📊 smart_screen #5: HYPEUSDT | score=19.4 momentum=0.45% vol=2.25% funding=0.0050%
+05-11 00:34:14 [INFO] kernel/engine.go:1008 ✅ Selected 5 Smart Screen coins (volume≥100M, vol≤30%, price≥0.01, weighted random from pool of 20)
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:517 📋 [test1] Strategy engine fetched candidate coins: 5
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:519    → SUIUSDT (sources: [smart_screen])
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:519    → UNIUSDT (sources: [smart_screen])
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:519    → TAOUSDT (sources: [smart_screen])
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:519    → FILUSDT (sources: [smart_screen])
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:519    → HYPEUSDT (sources: [smart_screen])
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:540 📋 [test1] Strategy leverage config: BTC/ETH=4x, Altcoin=4x
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:571 📊 [test1] Found 10 recent closed trades for AI context
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:615 📈 [test1] Trading stats: 116 trades, 39.7% win rate, PF=0.86, Sharpe=-0.04, DD=0.1%
+05-11 00:34:14 [INFO] trader/auto_trader_loop.go:656 📊 [test1] Fetching Binance free quant data for 6 symbols...
+05-11 00:34:16 [INFO] kernel/engine.go:1474 📊 Fetched Binance free quant data for 6 coins
+05-11 00:34:16 [INFO] trader/auto_trader_loop.go:658 📊 [test1] Successfully fetched Binance free quant data for 6 symbols
+05-11 00:34:16 [INFO] trader/auto_trader_loop.go:663 📊 [test1] Fetching OI ranking data...
+05-11 00:34:16 [INFO] kernel/engine.go:1261 📊 Fetching OI ranking data (duration: 1h, limit: 100)
+05-11 00:34:19 [INFO] payment/x402.go:183 💰 [claw402-data] Payment tx: eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4YTNGNTM2RDg0MDFjNTE2N2NlMTM3Q0QzMzE3MGM1ZjlhNDQ1OEY2NSIsInRyYW5zYWN0aW9uIjoiMHgxZDE5ZDE1MzgxNmZiZGQyMzc5ZmMyZTA0MDhiOGQ0MzhmMzg4ZjVhOTdjY2VjZTVkOTljMWZhYWUxZmU4NjE2IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0=
+05-11 00:34:22 [INFO] payment/x402.go:183 💰 [claw402-data] Payment tx: eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4YTNGNTM2RDg0MDFjNTE2N2NlMTM3Q0QzMzE3MGM1ZjlhNDQ1OEY2NSIsInRyYW5zYWN0aW9uIjoiMHgyMDA2ZDg1NzNiOGMzMWM3MTNkNzQxMjczYWNmODcxYjEwODY5MTllMzBmZTc5YTJhYzg1NDhmZWNkNGY0ZWI2IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0=
+2026/05/11 00:34:22 ✓ Fetched OI ranking data: 100 top, 100 low (duration: 1h)
+05-11 00:34:22 [INFO] kernel/engine.go:1269 ✓ OI ranking data ready: 100 top, 100 low positions
+05-11 00:34:22 [INFO] kernel/engine.go:1509 📋 OIRanking cycle 1/2: fetched and cached
+05-11 00:34:22 [INFO] trader/auto_trader_loop.go:666 📊 [test1] OI ranking data ready: 100 top, 100 low positions
+05-11 00:34:22 [INFO] trader/auto_trader_loop.go:673 💰 [test1] Fetching NetFlow ranking data...
+05-11 00:34:22 [INFO] kernel/engine.go:1292 💰 Fetching NetFlow ranking data (duration: 1h, limit: 100)
+05-11 00:34:25 [INFO] payment/x402.go:183 💰 [claw402-data] Payment tx: eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4YTNGNTM2RDg0MDFjNTE2N2NlMTM3Q0QzMzE3MGM1ZjlhNDQ1OEY2NSIsInRyYW5zYWN0aW9uIjoiMHhlMGVmNmM0ODgzZWYyM2MwZTYyMDQ1YWE3ZjMzMGYxZmYxMjc3MzM5MmQ2YjJkZGU2YjQ4YmMzMWYxYjQ1NmEwIiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0=
+05-11 00:34:27 [INFO] payment/x402.go:183 💰 [claw402-data] Payment tx: eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4YTNGNTM2RDg0MDFjNTE2N2NlMTM3Q0QzMzE3MGM1ZjlhNDQ1OEY2NSIsInRyYW5zYWN0aW9uIjoiMHhiNDBkMDQyMzk4MmU0YTg3MTE0M2RmMDcxZjQwODY3MWIwOThjZmJkNjI4Mjc4OGFhNjAwMDc1ZTU0OTFjZmQ1IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0=
+2026/05/11 00:34:27 ✓ Fetched NetFlow ranking data: inst_in=100, inst_out=100 (duration: 1h)
+05-11 00:34:27 [INFO] kernel/engine.go:1300 ✓ NetFlow ranking data ready: inst_in=100, inst_out=100, retail_in=0, retail_out=0
+05-11 00:34:27 [INFO] kernel/engine.go:1544 📋 NetFlowRanking cycle 1/2: fetched and cached
+05-11 00:34:27 [INFO] trader/auto_trader_loop.go:676 💰 [test1] NetFlow ranking data ready: inst_in=100, inst_out=100
+05-11 00:34:27 [INFO] trader/auto_trader_loop.go:100 ======================================================================
+05-11 00:34:27 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] 📊 Account equity: 106.08 USDT | Available: 88.54 USDT | Positions: 1
+05-11 00:34:27 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] 🤖 Requesting AI analysis and decision... [Strategy Engine]
+05-11 00:34:27 [INFO] kernel/engine_analysis.go:176 📊 Strategy timeframes: [1m 15m 1h], Primary: 15m, Kline count: 15
+05-11 00:34:27 [INFO] kernel/engine_analysis.go:182 📡 Using exchange direct kline feed: binance
+05-11 00:34:27 [INFO] kernel/engine_analysis.go:185 📡 Using WebSocket kline feed with REST fallback
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for SUIUSDT 1h
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for HYPEUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for FILUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for HYPEUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for BIOUSDT 1h
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for BIOUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for SUIUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for UNIUSDT 1h
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for FILUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for FILUSDT 1h
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for BIOUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for TAOUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for UNIUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for UNIUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for TAOUSDT 1h
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for TAOUSDT 1m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for SUIUSDT 15m
+05-11 00:34:28 [INFO] market/ws_kline_client.go:153 WS kline bootstrapped 500 klines for HYPEUSDT 1h
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:237 📊 OI liquidity filter: checking 5 candidate coins against 15.0M USD threshold
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:240    → SUIUSDT (sources: [smart_screen])
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:240    → UNIUSDT (sources: [smart_screen])
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:240    → TAOUSDT (sources: [smart_screen])
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:240    → FILUSDT (sources: [smart_screen])
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:240    → HYPEUSDT (sources: [smart_screen])
+05-11 00:34:29 [INFO] kernel/engine_analysis.go:297 📊 Successfully fetched multi-timeframe market data for 6 coins
+05-11 00:34:43 [INFO] binance/order_sync.go:49 📅 Recovered last sync time from DB: 2026-05-10 16:22:08 (UTC)
+05-11 00:34:43 [INFO] binance/order_sync.go:60 🔄 Syncing Binance trades from: 2026-05-10 16:22:08 (UTC) [ms: 1778430128812, now: 1778430883740]
+05-11 00:34:43 [INFO] binance/order_sync.go:80   📋 COMMISSION symbols found: 0 - []
+05-11 00:34:43 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:34:44 [INFO] binance/order_sync.go:88   📋 Position symbols found: 1 - [BIOUSDT]
+05-11 00:34:44 [INFO] binance/order_sync.go:95   📋 Recent fill symbols found: 0 - []
+05-11 00:34:44 [INFO] binance/order_sync.go:108   📋 REALIZED_PNL symbols found: 0 - []
+05-11 00:34:44 [INFO] binance/order_sync.go:127 📊 Found 1 symbols with new trades: [BIOUSDT]
+05-11 00:34:44 [INFO] binance/order_sync.go:154 📥 Received 0 trades from Binance (1 API calls)
+05-11 00:34:54 [INFO] payment/x402.go:183 💰 [claw402-data] Payment tx: eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4YTNGNTM2RDg0MDFjNTE2N2NlMTM3Q0QzMzE3MGM1ZjlhNDQ1OEY2NSIsInRyYW5zYWN0aW9uIjoiMHgxMzQ1ZTliNGY0ZDU0ODE2ZTM2NTFkYzkxMzU4Y2M3YjVjMTZlMzVmY2UxNTA0YjI0ZTdhYWY3YWVhZWUwMGIzIiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0=
+05-11 00:34:54 [INFO] mcp/client.go:338 📡 [[Provider: deepseek, Model: deepseek-v4-flash]] Request AI Server: BaseURL: https://api.deepseek.com
+05-11 00:34:54 [INFO] mcp/client.go:355 📡 [MCP [Provider: deepseek, Model: deepseek-v4-flash]] Request URL: https://api.deepseek.com/chat/completions
+05-11 00:35:13 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:35:13 [INFO] binance/order_sync.go:49 📅 Recovered last sync time from DB: 2026-05-10 16:22:08 (UTC)
+05-11 00:35:13 [INFO] binance/order_sync.go:60 🔄 Syncing Binance trades from: 2026-05-10 16:22:08 (UTC) [ms: 1778430128812, now: 1778430913740]
+05-11 00:35:13 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:35:13 [INFO] binance/order_sync.go:80   📋 COMMISSION symbols found: 0 - []
+05-11 00:35:13 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:35:14 [INFO] binance/order_sync.go:88   📋 Position symbols found: 1 - [BIOUSDT]
+05-11 00:35:14 [INFO] binance/order_sync.go:95   📋 Recent fill symbols found: 0 - []
+05-11 00:35:14 [INFO] binance/order_sync.go:108   📋 REALIZED_PNL symbols found: 0 - []
+05-11 00:35:14 [INFO] binance/order_sync.go:127 📊 Found 1 symbols with new trades: [BIOUSDT]
+05-11 00:35:14 [INFO] binance/order_sync.go:154 📥 Received 0 trades from Binance (1 API calls)
+05-11 00:35:28 [WARN] market/ws_kline_client.go:172 WS kline connection error: websocket: close 1006 (abnormal closure): unexpected EOF, reconnecting in 5s
+05-11 00:35:40 [INFO] kernel/engine_analysis.go:331 ✓ Extracted reasoning chain using <reasoning> tag
+05-11 00:35:40 [INFO] kernel/engine_analysis.go:357 ✓ Extracted JSON using <decision> tag
+05-11 00:35:40 [INFO] trader/auto_trader.go:39 [trader_id=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554 trader_name=test1] ⏱️ AI call duration: 46.56 seconds
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:252 
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:253 ----------------------------------------------------------------------
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:255 ----------------------------------------------------------------------
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:260 🔄 Execution order (optimized): Close positions first → Open positions later
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:262   [1] BIOUSDT hold
+05-11 00:35:40 [INFO] trader/auto_trader_loop.go:264 
+05-11 00:35:41 [INFO] trader/auto_trader_decision.go:54 📝 Decision record saved: trader=7f140e8c_fcd9b8e0-d77c-4b7a-9858-ead4e978fe2e_deepseek_1777218554, cycle=1259
+05-11 00:35:43 [INFO] binance/order_sync.go:49 📅 Recovered last sync time from DB: 2026-05-10 16:22:08 (UTC)
+05-11 00:35:43 [INFO] binance/order_sync.go:60 🔄 Syncing Binance trades from: 2026-05-10 16:22:08 (UTC) [ms: 1778430128812, now: 1778430943741]
+05-11 00:35:43 [INFO] binance/order_sync.go:80   📋 COMMISSION symbols found: 0 - []
+05-11 00:35:43 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:35:44 [INFO] binance/order_sync.go:88   📋 Position symbols found: 1 - [BIOUSDT]
+05-11 00:35:44 [INFO] binance/order_sync.go:95   📋 Recent fill symbols found: 0 - []
+05-11 00:35:44 [INFO] binance/order_sync.go:108   📋 REALIZED_PNL symbols found: 0 - []
+05-11 00:35:44 [INFO] binance/order_sync.go:127 📊 Found 1 symbols with new trades: [BIOUSDT]
+05-11 00:35:44 [INFO] binance/order_sync.go:154 📥 Received 0 trades from Binance (1 API calls)
+05-11 00:36:06 [WARN] market/ws_kline_client.go:172 WS kline connection error: websocket: close 1006 (abnormal closure): unexpected EOF, reconnecting in 5s
+05-11 00:36:13 [WARN] market/ws_kline_client.go:172 WS kline connection error: dial wss://fstream.binance.com/stream?streams=taousdt@kline_15m/filusdt@kline_15m/hypeusdt@kline_15m/biousdt@kline_1h/filusdt@kline_1h/uniusdt@kline_1m/biousdt@kline_15m/uniusdt@kline_1h/taousdt@kline_1h/biousdt@kline_1m/filusdt@kline_1m/hypeusdt@kline_1m/suiusdt@kline_1m/taousdt@kline_1m/uniusdt@kline_15m/hypeusdt@kline_1h/suiusdt@kline_1h/suiusdt@kline_15m: read tcp 127.0.0.1:53528->127.0.0.1:7890: wsarecv: An existing connection was forcibly closed by the remote host., reconnecting in 5s
+05-11 00:36:13 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:36:13 [INFO] binance/order_sync.go:49 📅 Recovered last sync time from DB: 2026-05-10 16:22:08 (UTC)
+05-11 00:36:13 [INFO] binance/order_sync.go:60 🔄 Syncing Binance trades from: 2026-05-10 16:22:08 (UTC) [ms: 1778430128812, now: 1778430973741]
+05-11 00:36:19 [INFO] binance/order_sync.go:78   ⚠️ Failed to get commission symbols: failed to get commission history: Get "https://fapi.binance.com/fapi/v1/income?incomeType=COMMISSION&limit=1000&startTime=1778430128812&symbol=&timestamp=1778430973662&signature=bd36ac2fb4cfe97e99c45314dbf041a8f990ce106dc1c24d7fddb4d517b93d6d": read tcp 127.0.0.1:53550->127.0.0.1:7890: wsarecv: An existing connection was forcibly closed by the remote host.
+05-11 00:36:19 [INFO] binance/futures_positions.go:26 🔄 Cache expired, calling Binance API to get position information...
+05-11 00:36:19 [INFO] trader/auto_trader_risk.go:38 ❌ Drawdown monitoring: failed to get positions: failed to get positions: Get "https://fapi.binance.com/fapi/v2/positionRisk?timestamp=1778430973660&signature=9c79256428ca9e25be616cea0b494fb84c7e44d48e957966a1e60231be7235a0": read tcp 127.0.0.1:53546->127.0.0.1:7890: wsarecv: An existing connection was forcibly closed by the remote host.
+05-11 00:36:22 [INFO] binance/order_sync.go:88   📋 Position symbols found: 1 - [BIOUSDT]
+05-11 00:36:22 [INFO] binance/order_sync.go:95   📋 Recent fill symbols found: 0 - []
+05-11 00:36:23 [INFO] binance/order_sync.go:108   📋 REALIZED_PNL symbols found: 0 - []
+05-11 00:36:23 [INFO] binance/order_sync.go:127 📊 Found 1 symbols with new trades: [BIOUSDT]
+05-11 00:36:23 [INFO] binance/order_sync.go:154 📥 Received 0 trades from Binance (1 API calls)

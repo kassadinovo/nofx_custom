@@ -9,6 +9,70 @@ import (
 	"time"
 )
 
+// buildEntrySignals builds entry signal snapshot from decision and market data for position recording.
+// actualAction is the executed action (may differ from decision.Action when ReverseOperation is true).
+func (at *AutoTrader) buildEntrySignals(decision *kernel.Decision, md *market.Data, actualAction string) *positionEntrySignals {
+	if md == nil {
+		return nil
+	}
+
+	signals := &positionEntrySignals{
+		StopLoss:   decision.StopLoss,
+		TakeProfit: decision.TakeProfit,
+	}
+
+	isLong := actualAction == "open_long"
+
+	// Calculate SL/TP if not provided by AI (same logic as setBracketOrders)
+	rc := at.config.StrategyConfig.RiskControl
+	if signals.StopLoss <= 0 {
+		if td, ok := md.TimeframeData["15m"]; ok && td.ATR14 > 0 && md.CurrentPrice > 0 {
+			atrStopPct := (td.ATR14 / md.CurrentPrice) * 1.5
+			if atrStopPct < 0.0075 {
+				atrStopPct = 0.0075
+			}
+			if atrStopPct > 0.03 {
+				atrStopPct = 0.03
+			}
+			if isLong {
+				signals.StopLoss = md.CurrentPrice * (1 - atrStopPct)
+			} else {
+				signals.StopLoss = md.CurrentPrice * (1 + atrStopPct)
+			}
+		}
+		if signals.StopLoss <= 0 && rc.DefaultStopLossPct > 0 && md.CurrentPrice > 0 {
+			if isLong {
+				signals.StopLoss = md.CurrentPrice * (1 - rc.DefaultStopLossPct)
+			} else {
+				signals.StopLoss = md.CurrentPrice * (1 + rc.DefaultStopLossPct)
+			}
+		}
+	}
+	if signals.TakeProfit <= 0 && rc.DefaultTakeProfitPct > 0 && md.CurrentPrice > 0 {
+		if isLong {
+			signals.TakeProfit = md.CurrentPrice * (1 + rc.DefaultTakeProfitPct)
+		} else {
+			signals.TakeProfit = md.CurrentPrice * (1 - rc.DefaultTakeProfitPct)
+		}
+	}
+
+	// Entry signal values from market data
+	signals.RSI = md.CurrentRSI7
+	if td1h, ok := md.TimeframeData["1h"]; ok {
+		if len(td1h.MACDValues) > 0 {
+			signals.MACD = td1h.MACDValues[len(td1h.MACDValues)-1]
+		}
+		if len(td1h.EMA20Values) > 0 {
+			signals.EMA20 = td1h.EMA20Values[len(td1h.EMA20Values)-1]
+		}
+	}
+	if td15m, ok := md.TimeframeData["15m"]; ok {
+		signals.ATR14 = td15m.ATR14
+	}
+
+	return signals
+}
+
 // executeDecisionWithRecord executes AI decision and records detailed information
 func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
 	action := decision.Action
@@ -141,8 +205,11 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 
 	logger.Infof("  ✓ Position opened successfully, order ID: %v, quantity: %.4f", order["orderId"], quantity)
 
+	// Build entry signal snapshot for position recording
+	signals := at.buildEntrySignals(decision, marketData, "open_long")
+
 	// Record order to database and poll for confirmation
-	at.recordAndConfirmOrder(order, decision.Symbol, "open_long", quantity, marketData.CurrentPrice, decision.Leverage, 0)
+	at.recordAndConfirmOrder(order, decision.Symbol, "open_long", quantity, marketData.CurrentPrice, decision.Leverage, 0, signals)
 
 	// Record position opening time
 	posKey := decision.Symbol + "_long"
@@ -253,8 +320,11 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 
 	logger.Infof("  ✓ Position opened successfully, order ID: %v, quantity: %.4f", order["orderId"], quantity)
 
+	// Build entry signal snapshot for position recording
+	signals := at.buildEntrySignals(decision, marketData, "open_short")
+
 	// Record order to database and poll for confirmation
-	at.recordAndConfirmOrder(order, decision.Symbol, "open_short", quantity, marketData.CurrentPrice, decision.Leverage, 0)
+	at.recordAndConfirmOrder(order, decision.Symbol, "open_short", quantity, marketData.CurrentPrice, decision.Leverage, 0, signals)
 
 	// Record position opening time
 	posKey := decision.Symbol + "_short"
@@ -327,7 +397,7 @@ func (at *AutoTrader) executeCloseLongWithRecord(decision *kernel.Decision, acti
 	}
 
 	// Record order to database and poll for confirmation
-	at.recordAndConfirmOrder(order, decision.Symbol, "close_long", quantity, marketData.CurrentPrice, 0, entryPrice)
+	at.recordAndConfirmOrder(order, decision.Symbol, "close_long", quantity, marketData.CurrentPrice, 0, entryPrice, nil)
 
 	logger.Infof("  ✓ Position closed successfully")
 	return nil
@@ -394,7 +464,7 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 	}
 
 	// Record order to database and poll for confirmation
-	at.recordAndConfirmOrder(order, decision.Symbol, "close_short", quantity, marketData.CurrentPrice, 0, entryPrice)
+	at.recordAndConfirmOrder(order, decision.Symbol, "close_short", quantity, marketData.CurrentPrice, 0, entryPrice, nil)
 
 	logger.Infof("  ✓ Position closed successfully")
 	return nil

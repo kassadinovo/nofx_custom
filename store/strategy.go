@@ -17,7 +17,7 @@ const (
 	MaxPositions      = 10
 	MaxTimeframes     = 4
 	MinKlineCount     = 10
-	MaxKlineCount     = 30
+	MaxKlineCount     = 100
 )
 
 // ClampLimits enforces product-level limits on strategy config to prevent token overflow.
@@ -111,6 +111,10 @@ type StrategyConfig struct {
 	// Use structured signal summary instead of raw K-line data for AI prompt
 	// When enabled, local pre-computed trend scores & signal summaries reduce AI hallucination
 	EnableStructuredPrompt bool `json:"enable_structured_prompt,omitempty"`
+
+	// Enable calculation debug logging — records inputs/outputs of complex indicator functions
+	// for offline verification. Disable after validation to reduce DB writes.
+	EnableCalcDebug bool `json:"enable_calc_debug,omitempty"`
 
 	// Grid trading configuration (only used when StrategyType == "grid_trading")
 	GridConfig *GridStrategyConfig `json:"grid_config,omitempty"`
@@ -1070,8 +1074,14 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 		klineCount = 20
 	}
 
+	// Prompt builder limits raw klines to last 3 per timeframe for token efficiency
+	effectiveKlineCount := klineCount
+	if effectiveKlineCount > 3 {
+		effectiveKlineCount = 3
+	}
+
 	// Per coin per timeframe: kline OHLCV rows
-	charsPerCoinTF := klineCount * 80 // each OHLCV line ~80 chars
+	charsPerCoinTF := effectiveKlineCount * 80 // each OHLCV line ~80 chars
 
 	// Add enabled indicator overhead per timeframe
 	indicatorCharsPerLine := 0
@@ -1093,7 +1103,7 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 	if c.Indicators.EnableVolume {
 		indicatorCharsPerLine += 10
 	}
-	charsPerCoinTF += klineCount * indicatorCharsPerLine
+	charsPerCoinTF += effectiveKlineCount * indicatorCharsPerLine
 
 	totalMarketChars := numCoins * numTimeframes * charsPerCoinTF
 
@@ -1187,11 +1197,11 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 	}
 	if minLimit > 0 && total > minLimit {
 		if numTimeframes > 1 {
-			savedPerTF := (numCoins * klineCount * (80 + indicatorCharsPerLine)) / 4 * 115 / 100
+			savedPerTF := (numCoins * effectiveKlineCount * (80 + indicatorCharsPerLine)) / 4 * 115 / 100
 			suggestions = append(suggestions, fmt.Sprintf("Reduce 1 timeframe to save ~%d tokens", savedPerTF))
 		}
 		if numCoins > 1 {
-			savedPerCoin := (numTimeframes * klineCount * (80 + indicatorCharsPerLine)) / 4 * 115 / 100
+			savedPerCoin := (numTimeframes * effectiveKlineCount * (80 + indicatorCharsPerLine)) / 4 * 115 / 100
 			suggestions = append(suggestions, fmt.Sprintf("Reduce 1 coin to save ~%d tokens", savedPerCoin))
 		}
 		if klineCount > 15 {

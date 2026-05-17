@@ -511,17 +511,20 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		marginUsed := (quantity * markPrice) / float64(leverage)
 		totalMarginUsed += marginUsed
 
-		// Calculate P&L percentage (based on margin, considering leverage)
-		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
+		// Calculate P&L percentage (based on position value)
+		positionValue := quantity * markPrice
+		pnlPct := calculatePnLPercentage(unrealizedPnl, positionValue)
 
 		// Get position open time from exchange (preferred) or fallback to local tracking
 		posKey := symbol + "_" + side
 		currentPositionKeys[posKey] = true
 
 		var updateTime int64
+		var dbPos *store.TraderPosition
 		// Priority 1: Get from database (trader_positions table) - most accurate
 		if at.store != nil {
-			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
+			if p, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && p != nil {
+				dbPos = p
 				if dbPos.EntryTime > 0 {
 					updateTime = dbPos.EntryTime
 				}
@@ -546,7 +549,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		peakPnlPct := at.peakPnLCache[posKey]
 		at.peakPnLCacheMutex.RUnlock()
 
-		positionInfos = append(positionInfos, kernel.PositionInfo{
+		posInfo := kernel.PositionInfo{
 			Symbol:           symbol,
 			Side:             side,
 			EntryPrice:       entryPrice,
@@ -559,7 +562,19 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			LiquidationPrice: liquidationPrice,
 			MarginUsed:       marginUsed,
 			UpdateTime:       updateTime,
-		})
+		}
+
+		// Populate SL/TP and entry signals from DB record
+		if dbPos != nil {
+			posInfo.StopLoss = dbPos.StopLoss
+			posInfo.TakeProfit = dbPos.TakeProfit
+			posInfo.EntryRSI = dbPos.EntryRSI
+			posInfo.EntryMACD = dbPos.EntryMACD
+			posInfo.EntryEMA20 = dbPos.EntryEMA20
+			posInfo.EntryATR14 = dbPos.EntryATR14
+		}
+
+		positionInfos = append(positionInfos, posInfo)
 	}
 
 	// Clean up closed position records
@@ -595,6 +610,86 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 	}
 
+	// Supplement candidate coins if positions overlap with candidates to maintain pool size
+	if len(candidateCoins) > 0 && len(positionInfos) > 0 {
+		positionSymbolSet := make(map[string]bool)
+		for _, pos := range positionInfos {
+			positionSymbolSet[pos.Symbol] = true
+		}
+
+		nonPositionCount := 0
+		for _, c := range candidateCoins {
+			if !positionSymbolSet[c.Symbol] {
+				nonPositionCount++
+			}
+		}
+
+		desiredCount := 0
+		if at.strategyEngine != nil {
+			coinSource := at.strategyEngine.GetConfig().CoinSource
+			switch coinSource.SourceType {
+			case "smart_screen":
+				desiredCount = coinSource.SmartScreenLimit
+			case "ai500":
+				desiredCount = coinSource.AI500Limit
+			case "oi_top":
+				desiredCount = coinSource.OITopLimit
+			case "oi_low":
+				desiredCount = coinSource.OILowLimit
+			case "binance_top":
+				desiredCount = coinSource.BinanceTopLimit
+			case "hyper_main":
+				desiredCount = coinSource.HyperMainLimit
+			case "mixed":
+				if coinSource.UseSmartScreen {
+					desiredCount += coinSource.SmartScreenLimit
+				}
+				if coinSource.UseAI500 {
+					desiredCount += coinSource.AI500Limit
+				}
+				if coinSource.UseOITop {
+					desiredCount += coinSource.OITopLimit
+				}
+				if coinSource.UseOILow {
+					desiredCount += coinSource.OILowLimit
+				}
+				if coinSource.UseBinanceTop {
+					desiredCount += coinSource.BinanceTopLimit
+				}
+				if coinSource.UseHyperMain {
+					desiredCount += coinSource.HyperMainLimit
+				}
+			}
+		}
+		if desiredCount <= 0 {
+			desiredCount = 4
+		}
+
+		for attempt := 0; nonPositionCount < desiredCount && attempt < 3; attempt++ {
+			moreCoins, err := at.strategyEngine.GetCandidateCoins()
+			if err != nil || len(moreCoins) == 0 {
+				break
+			}
+			existingSymbols := make(map[string]bool)
+			for _, c := range candidateCoins {
+				existingSymbols[c.Symbol] = true
+			}
+			for _, c := range moreCoins {
+				if existingSymbols[c.Symbol] || positionSymbolSet[c.Symbol] {
+					continue
+				}
+				candidateCoins = append(candidateCoins, c)
+				existingSymbols[c.Symbol] = true
+				nonPositionCount++
+				if nonPositionCount >= desiredCount {
+					break
+				}
+			}
+		}
+		logger.Infof("📋 [%s] Candidate coins after supplement: %d (non-position: %d, desired: %d)",
+			at.name, len(candidateCoins), nonPositionCount, desiredCount)
+	}
+
 	// 4. Calculate total P&L
 	totalPnL := totalEquity - at.initialBalance
 	totalPnLPct := 0.0
@@ -617,10 +712,13 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	ctx := &kernel.Context{
 		CurrentTime:     time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
 		RuntimeMinutes:  int(time.Since(at.startTime).Minutes()),
-		CallCount:       at.callCount,
+		// Use cycleNumber+1 so ComputeSignals filenames align with the DB cycle_number
+		// (callCount is in-memory and resets on restart, cycleNumber is persisted).
+		CallCount:       at.cycleNumber + 1,
 		BTCETHLeverage:  btcEthLeverage,
 		AltcoinLeverage: altcoinLeverage,
 		ExchangeName:    at.exchange,
+		DebugDir:        fmt.Sprintf("tmp/signals_debug/%s", at.id),
 		Account: kernel.AccountInfo{
 			TotalEquity:      totalEquity,
 			AvailableBalance: availableBalance,

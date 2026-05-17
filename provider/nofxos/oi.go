@@ -265,18 +265,21 @@ func FormatOIRankingSummaryForAI(data *OIRankingData, candidateSymbols []string,
 			switch {
 			case inTop && inLow:
 				interpretation := interpretOI_ZH(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d 持仓变化%s | 减少榜#%d 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
+				divergence := oiDivergenceFlag(topPos.OIDeltaValue, topPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d(价值%s) 减少榜#%d(价值%s) | 合约数%+.2f%% | 价格%+.2f%% → %s%s\n",
 					sym, topPos.Rank, formatValue(topPos.OIDeltaValue),
 					lowPos.Rank, formatValue(lowPos.OIDeltaValue),
-					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation, divergence))
 			case inTop:
 				interpretation := interpretOI_ZH(topPos.OIDeltaPercent, topPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d | 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
-					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation))
+				divergence := oiDivergenceFlag(topPos.OIDeltaValue, topPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 增加榜#%d | 价值%s | 合约数%+.2f%% | 价格%+.2f%% → %s%s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation, divergence))
 			case inLow:
 				interpretation := interpretOI_ZH(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s 减少榜#%d | 持仓变化%s | OI%+.2f%% | 价格%+.2f%% → %s\n",
-					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+				divergence := oiDivergenceFlag(lowPos.OIDeltaValue, lowPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s 减少榜#%d | 价值%s | 合约数%+.2f%% | 价格%+.2f%% → %s%s\n",
+					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation, divergence))
 			default:
 				sb.WriteString(fmt.Sprintf("- %s OI变化微小，未进入前100 → 中性信号\n", sym))
 			}
@@ -290,18 +293,21 @@ func FormatOIRankingSummaryForAI(data *OIRankingData, candidateSymbols []string,
 			switch {
 			case inTop && inLow:
 				interpretation := interpretOI_EN(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s Increase#%d Change %s | Decrease#%d Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
+				divergence := oiDivergenceFlag(topPos.OIDeltaValue, topPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Increase#%d(Value %s) Decrease#%d(Value %s) | Contracts %+.2f%% | Price %+.2f%% → %s%s\n",
 					sym, topPos.Rank, formatValue(topPos.OIDeltaValue),
 					lowPos.Rank, formatValue(lowPos.OIDeltaValue),
-					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+					lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation, divergence))
 			case inTop:
 				interpretation := interpretOI_EN(topPos.OIDeltaPercent, topPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s Increase#%d | Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
-					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation))
+				divergence := oiDivergenceFlag(topPos.OIDeltaValue, topPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Increase#%d | Value %s | Contracts %+.2f%% | Price %+.2f%% → %s%s\n",
+					sym, topPos.Rank, formatValue(topPos.OIDeltaValue), topPos.OIDeltaPercent, topPos.PriceDeltaPercent, interpretation, divergence))
 			case inLow:
 				interpretation := interpretOI_EN(lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent)
-				sb.WriteString(fmt.Sprintf("- %s Decrease#%d | Change %s | OI%+.2f%% | Price%+.2f%% → %s\n",
-					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation))
+				divergence := oiDivergenceFlag(lowPos.OIDeltaValue, lowPos.OIDeltaPercent)
+				sb.WriteString(fmt.Sprintf("- %s Decrease#%d | Value %s | Contracts %+.2f%% | Price %+.2f%% → %s%s\n",
+					sym, lowPos.Rank, formatValue(lowPos.OIDeltaValue), lowPos.OIDeltaPercent, lowPos.PriceDeltaPercent, interpretation, divergence))
 			default:
 				sb.WriteString(fmt.Sprintf("- %s OI change minimal, not in top 100 → neutral\n", sym))
 			}
@@ -339,4 +345,14 @@ func interpretOI_EN(oiDeltaPct, priceDeltaPct float64) string {
 	default:
 		return "Long liquidation"
 	}
+}
+
+// oiDivergenceFlag returns a warning flag when value-delta and contract-% move in opposite directions.
+func oiDivergenceFlag(oiDeltaValue, oiDeltaPercent float64) string {
+	valueUp := oiDeltaValue >= 0
+	contractUp := oiDeltaPercent >= 0
+	if valueUp != contractUp {
+		return " ⚠️背离"
+	}
+	return ""
 }

@@ -87,7 +87,7 @@ type PreComputedSignals struct {
 
 	// Volatility regime
 	VolatilityRegime string  `json:"volatility_regime"` // "low", "normal", "high", "extreme"
-	ATRPercentile    float64 `json:"atr_percentile"`    // current ATR vs historical ratio
+	ATRPercentile    float64 `json:"atr_percentile"`    // historical percentile of ATR% (0~1), from recent Klines
 
 	// Recent sharp move
 	HasRecentSharpMove bool    `json:"has_recent_sharp_move"`
@@ -108,7 +108,26 @@ type PreComputedSignals struct {
 
 	// OI context
 	OIChangePct      float64 `json:"oi_change_pct"`      // OI delta % if available
+	OIDeltaValue     float64 `json:"oi_delta_value"`     // OI delta absolute value (contracts)
 	PriceOIAlignment string  `json:"price_oi_alignment"` // "price_up", "price_down", "price_up_oi_up", etc.
+
+	// Multi-timeframe volume ratios (current vs 20-period average)
+	VolumeRatio1h  float64 `json:"volume_ratio_1h"`
+	VolumeRatio4h  float64 `json:"volume_ratio_4h"`
+	VolumeRatio24h float64 `json:"volume_ratio_24h"`
+
+	// Advanced indicators
+	ATR14Value    float64 `json:"atr14_value"`     // ATR14 absolute value
+	OBVTrend      string  `json:"obv_trend"`       // "rising", "falling", "flat"
+	VWAPRatio     float64 `json:"vwap_ratio"`      // price / VWAP (>1 = above VWAP)
+	RSIBullishDiv bool    `json:"rsi_bullish_div"` // price lower low + RSI higher low
+	RSIBearishDiv bool    `json:"rsi_bearish_div"` // price higher high + RSI lower high
+
+	// RSI divergence alert (current bar vs recent 20-bar extremes)
+	RSIDivergenceAlert string `json:"rsi_divergence_alert"` // "无", "底背离预警", "顶背离预警"
+
+	// Correlation with BTC (rolling 24h Pearson)
+	BTCCorrelation float64 `json:"btc_correlation"` // -1 to 1
 }
 
 // Binance API response structure

@@ -104,13 +104,15 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 1b. Compute pre-computed signals for each market data point
 	vetoConfig := engine.GetConfig().RiskControl.QuantitativeVeto
+	btcData := ctx.MarketDataMap["BTCUSDT"]
 	for symbol, md := range ctx.MarketDataMap {
 		if md != nil {
-			md.Signals = ComputeSignals(md, vetoConfig)
+			md.Signals = ComputeSignals(md, vetoConfig, ctx.DebugDir, ctx.CallCount)
 			// Enrich OI context if OI top data is available
 			if md.Signals != nil && ctx.OITopDataMap != nil {
 				if oiData, ok := ctx.OITopDataMap[symbol]; ok && oiData != nil {
 					md.Signals.OIChangePct = oiData.OIDeltaPercent
+					md.Signals.OIDeltaValue = oiData.OIDeltaValue
 					priceUp := md.PriceChange1h > 0
 					oiUp := oiData.OIDeltaPercent > 0
 					if priceUp && oiUp {
@@ -123,6 +125,10 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 						md.Signals.PriceOIAlignment = "price_down_oi_down"
 					}
 				}
+			}
+			// Compute BTC correlation (skip BTC itself)
+			if symbol != "BTCUSDT" && btcData != nil && md.Signals != nil {
+				computeBTCCorrelation(md.Signals, md, btcData)
 			}
 		}
 	}

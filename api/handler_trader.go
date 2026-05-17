@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -942,4 +945,84 @@ func (s *Server) handleStopTrader(c *gin.Context) {
 
 	logger.Infof("⏹  Trader %s stopped", trader.GetName())
 	c.JSON(http.StatusOK, gin.H{"message": "Trader stopped"})
+}
+
+// handleListSignalDebugFiles lists available signal debug Markdown files for a trader.
+func (s *Server) handleListSignalDebugFiles(c *gin.Context) {
+	_, traderID, err := s.getTraderFromQuery(c)
+	if err != nil {
+		SafeBadRequest(c, "Invalid trader ID")
+		return
+	}
+
+	dir := fmt.Sprintf("tmp/signals_debug/%s", traderID)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			c.JSON(http.StatusOK, gin.H{"files": []gin.H{}})
+			return
+		}
+		SafeInternalError(c, "Failed to list debug files", err)
+		return
+	}
+
+	var files []gin.H
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, gin.H{
+			"name":         name,
+			"size":         info.Size(),
+			"modified_at":  info.ModTime().UTC().Format(time.RFC3339),
+			"download_url": fmt.Sprintf("/api/signal-debug/download?trader_id=%s&file=%s", traderID, url.QueryEscape(name)),
+		})
+	}
+
+	c.JSON(http.StatusOK, gin.H{"files": files})
+}
+
+// handleDownloadSignalDebugFile downloads a single signal debug Markdown file.
+func (s *Server) handleDownloadSignalDebugFile(c *gin.Context) {
+	_, traderID, err := s.getTraderFromQuery(c)
+	if err != nil {
+		SafeBadRequest(c, "Invalid trader ID")
+		return
+	}
+
+	fileName := c.Query("file")
+	if fileName == "" {
+		SafeBadRequest(c, "Missing file parameter")
+		return
+	}
+	fileName = filepath.Base(fileName)
+	if !strings.HasSuffix(fileName, ".md") {
+		SafeBadRequest(c, "Invalid file type")
+		return
+	}
+
+	dir := fmt.Sprintf("tmp/signals_debug/%s", traderID)
+	filePath := filepath.Join(dir, fileName)
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "File not found"})
+			return
+		}
+		SafeInternalError(c, "Failed to read debug file", err)
+		return
+	}
+
+	c.Header("Content-Type", "text/markdown; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", fileName))
+	c.Data(http.StatusOK, "text/markdown; charset=utf-8", data)
 }

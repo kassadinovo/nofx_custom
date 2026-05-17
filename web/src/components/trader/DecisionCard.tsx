@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { DecisionRecord, DecisionAction } from '../../types'
 import { t, type Language } from '../../i18n/translations'
+import { dataApi } from '../../lib/api/data'
 
 interface DecisionCardProps {
   decision: DecisionRecord
   language: Language
+  traderId?: string
   onSymbolClick?: (symbol: string) => void
 }
 
@@ -217,10 +219,13 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
   )
 }
 
-export function DecisionCard({ decision, language, onSymbolClick }: DecisionCardProps) {
+export function DecisionCard({ decision, language, traderId, onSymbolClick }: DecisionCardProps) {
   const [showSystemPrompt, setShowSystemPrompt] = useState(false)
   const [showInputPrompt, setShowInputPrompt] = useState(false)
   const [showCoT, setShowCoT] = useState(false)
+  const [showSignalDebug, setShowSignalDebug] = useState(false)
+  const [signalDebugFiles, setSignalDebugFiles] = useState<{ name: string; size: number; modified_at: string; download_url: string }[]>([])
+  const [signalDebugLoading, setSignalDebugLoading] = useState(false)
 
   // Copy text to clipboard
   const copyToClipboard = async (text: string, label: string) => {
@@ -243,6 +248,47 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
+  }
+
+  const cycleSuffix = `_cycle${decision.cycle_number}.md`
+
+  const loadSignalDebugFiles = async () => {
+    if (!traderId) return
+    setSignalDebugLoading(true)
+    try {
+      const files = await dataApi.getSignalDebugFiles(traderId)
+      const filtered = files.filter((f) => f.name.endsWith(cycleSuffix))
+      setSignalDebugFiles(filtered)
+    } catch (err) {
+      console.error('Failed to load signal debug files:', err)
+    } finally {
+      setSignalDebugLoading(false)
+    }
+  }
+
+  const handleToggleSignalDebug = () => {
+    const next = !showSignalDebug
+    setShowSignalDebug(next)
+    if (next && signalDebugFiles.length === 0 && traderId) {
+      loadSignalDebugFiles()
+    }
+  }
+
+  const handleDownloadSignalDebug = async (fileName: string) => {
+    if (!traderId) return
+    try {
+      const blob = await dataApi.downloadSignalDebugFile(traderId, fileName)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Failed to download signal debug file:', err)
+    }
   }
 
   return (
@@ -443,6 +489,73 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
                 }}
               >
                 {decision.cot_trace}
+              </div>
+            )}
+          </div>
+        )}
+        {/* Signal Debug */}
+        {traderId && (
+          <div>
+            <button
+              onClick={handleToggleSignalDebug}
+              className="flex items-center gap-2 text-sm transition-colors w-full justify-between p-2 rounded hover:bg-white/5"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-base">📊</span>
+                <span className="font-semibold" style={{ color: '#34d399' }}>
+                  Signal Debug
+                </span>
+              </div>
+              <span
+                className="text-xs px-2 py-0.5 rounded"
+                style={{ background: 'rgba(52, 211, 153, 0.15)', color: '#34d399' }}
+              >
+                {showSignalDebug ? t('collapse', language) : t('expand', language)}
+              </span>
+            </button>
+            {showSignalDebug && (
+              <div
+                className="mt-2 rounded-lg p-4 text-sm max-h-96 overflow-y-auto"
+                style={{
+                  background: '#0B0E11',
+                  border: '1px solid #2B3139',
+                  color: '#EAECEF',
+                }}
+              >
+                {signalDebugLoading ? (
+                  <div className="text-xs" style={{ color: '#848E9C' }}>Loading...</div>
+                ) : signalDebugFiles.length === 0 ? (
+                  <div className="text-xs" style={{ color: '#848E9C' }}>
+                    No signal debug files for this cycle.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {signalDebugFiles.map((file) => (
+                      <div
+                        key={file.name}
+                        className="flex items-center justify-between p-2 rounded"
+                        style={{ background: 'rgba(52, 211, 153, 0.05)', border: '1px solid rgba(52, 211, 153, 0.15)' }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono" style={{ color: '#EAECEF' }}>
+                            {file.name}
+                          </span>
+                          <span className="text-xs" style={{ color: '#848E9C' }}>
+                            {(file.size / 1024).toFixed(1)} KB
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => handleDownloadSignalDebug(file.name)}
+                          className="text-xs px-2.5 py-1 rounded hover:opacity-80 transition-opacity flex items-center gap-1"
+                          style={{ background: 'rgba(52, 211, 153, 0.2)', color: '#34d399', border: '1px solid rgba(52, 211, 153, 0.3)' }}
+                          title="Download"
+                        >
+                          <span>💾</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

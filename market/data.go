@@ -566,27 +566,27 @@ func Format(data *Data) string {
 		sb.WriteString("Intraday series (3‑minute intervals, oldest → latest):\n\n")
 
 		if len(data.IntradaySeries.MidPrices) > 0 {
-			sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.IntradaySeries.MidPrices)))
+			sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.MidPrices, 5))))
 		}
 
 		if len(data.IntradaySeries.EMA20Values) > 0 {
-			sb.WriteString(fmt.Sprintf("EMA indicators (20‑period): %s\n\n", formatFloatSlice(data.IntradaySeries.EMA20Values)))
+			sb.WriteString(fmt.Sprintf("EMA indicators (20‑period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.EMA20Values, 5))))
 		}
 
 		if len(data.IntradaySeries.MACDValues) > 0 {
-			sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(data.IntradaySeries.MACDValues)))
+			sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.MACDValues, 5))))
 		}
 
 		if len(data.IntradaySeries.RSI7Values) > 0 {
-			sb.WriteString(fmt.Sprintf("RSI indicators (7‑Period): %s\n\n", formatFloatSlice(data.IntradaySeries.RSI7Values)))
+			sb.WriteString(fmt.Sprintf("RSI indicators (7‑Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.RSI7Values, 5))))
 		}
 
 		if len(data.IntradaySeries.RSI14Values) > 0 {
-			sb.WriteString(fmt.Sprintf("RSI indicators (14‑Period): %s\n\n", formatFloatSlice(data.IntradaySeries.RSI14Values)))
+			sb.WriteString(fmt.Sprintf("RSI indicators (14‑Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.RSI14Values, 5))))
 		}
 
 		if len(data.IntradaySeries.Volume) > 0 {
-			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(data.IntradaySeries.Volume)))
+			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(tailFloatSlice(data.IntradaySeries.Volume, 5))))
 		}
 
 		sb.WriteString(fmt.Sprintf("3m ATR (14‑period): %.3f\n\n", data.IntradaySeries.ATR14))
@@ -605,11 +605,11 @@ func Format(data *Data) string {
 			data.LongerTermContext.CurrentVolume, data.LongerTermContext.AverageVolume))
 
 		if len(data.LongerTermContext.MACDValues) > 0 {
-			sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(data.LongerTermContext.MACDValues)))
+			sb.WriteString(fmt.Sprintf("MACD indicators: %s\n\n", formatFloatSlice(tailFloatSlice(data.LongerTermContext.MACDValues, 5))))
 		}
 
 		if len(data.LongerTermContext.RSI14Values) > 0 {
-			sb.WriteString(fmt.Sprintf("RSI indicators (14‑Period): %s\n\n", formatFloatSlice(data.LongerTermContext.RSI14Values)))
+			sb.WriteString(fmt.Sprintf("RSI indicators (14‑Period): %s\n\n", formatFloatSlice(tailFloatSlice(data.LongerTermContext.RSI14Values, 5))))
 		}
 	}
 
@@ -633,7 +633,12 @@ func formatTimeframeData(sb *strings.Builder, data *TimeframeSeriesData) {
 	// Use OHLCV table format if kline data is available
 	if len(data.Klines) > 0 {
 		sb.WriteString("Time(UTC)      Open      High      Low       Close     Volume\n")
-		for i, k := range data.Klines {
+		start := 0
+		if len(data.Klines) > 3 {
+			start = len(data.Klines) - 3
+		}
+		for i := start; i < len(data.Klines); i++ {
+			k := data.Klines[i]
 			t := time.Unix(k.Time/1000, 0).UTC()
 			timeStr := t.Format("01-02 15:04")
 			marker := ""
@@ -646,31 +651,31 @@ func formatTimeframeData(sb *strings.Builder, data *TimeframeSeriesData) {
 		sb.WriteString("\n")
 	} else if len(data.MidPrices) > 0 {
 		// Fallback to old format for backward compatibility
-		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
+		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(tailFloatSlice(data.MidPrices, 5))))
 		if len(data.Volume) > 0 {
-			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(data.Volume)))
+			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(tailFloatSlice(data.Volume, 5))))
 		}
 	}
 
 	// Technical indicators
 	if len(data.EMA20Values) > 0 {
-		sb.WriteString(fmt.Sprintf("EMA20: %s\n", formatFloatSlice(data.EMA20Values)))
+		sb.WriteString(fmt.Sprintf("EMA20: %s\n", formatFloatSlice(tailFloatSlice(data.EMA20Values, 5))))
 	}
 
 	if len(data.EMA50Values) > 0 {
-		sb.WriteString(fmt.Sprintf("EMA50: %s\n", formatFloatSlice(data.EMA50Values)))
+		sb.WriteString(fmt.Sprintf("EMA50: %s\n", formatFloatSlice(tailFloatSlice(data.EMA50Values, 5))))
 	}
 
 	if len(data.MACDValues) > 0 {
-		sb.WriteString(fmt.Sprintf("MACD: %s\n", formatFloatSlice(data.MACDValues)))
+		sb.WriteString(fmt.Sprintf("MACD: %s\n", formatFloatSlice(tailFloatSlice(data.MACDValues, 5))))
 	}
 
 	if len(data.RSI7Values) > 0 {
-		sb.WriteString(fmt.Sprintf("RSI7: %s\n", formatFloatSlice(data.RSI7Values)))
+		sb.WriteString(fmt.Sprintf("RSI7: %s\n", formatFloatSlice(tailFloatSlice(data.RSI7Values, 5))))
 	}
 
 	if len(data.RSI14Values) > 0 {
-		sb.WriteString(fmt.Sprintf("RSI14: %s\n", formatFloatSlice(data.RSI14Values)))
+		sb.WriteString(fmt.Sprintf("RSI14: %s\n", formatFloatSlice(tailFloatSlice(data.RSI14Values, 5))))
 	}
 
 	if data.ATR14 > 0 {
@@ -718,6 +723,14 @@ func formatFloatSlice(values []float64) string {
 		strValues[i] = formatPriceWithDynamicPrecision(v)
 	}
 	return "[" + strings.Join(strValues, ", ") + "]"
+}
+
+// tailFloatSlice returns the last n elements of a float64 slice.
+func tailFloatSlice(values []float64, n int) []float64 {
+	if len(values) <= n {
+		return values
+	}
+	return values[len(values)-n:]
 }
 
 // xyz dex assets that should NOT get USDT suffix

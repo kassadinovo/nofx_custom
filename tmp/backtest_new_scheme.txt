@@ -1,0 +1,92 @@
+    Symbol  Side     PnL  Cyc   Mom%   B:S  Conf MOMok Enter? DirOK
+----------------------------------------------------------------------
+  HYPEUSDT SHORT -0.5448 1725   9.0%   0:3    ok   [X]    NO  [OK]
+USELESSUSDT  LONG +1.0300 1728   2.0%   1:0    ok  [OK]    NO  [OK]
+  AVAXUSDT SHORT -0.2310 1719   8.0%   0:3    ok   [X]    NO  [OK]
+   TAOUSDT SHORT -0.2881 1719   6.0%   0:3    ok   [X]    NO  [OK]
+   ADAUSDT SHORT -0.5390 1719   0.0%   0:3    ok  [OK]   YES  [OK]
+  CHIPUSDT  LONG -1.3244 1700   1.0%   3:0    ok  [OK]   YES  [OK]
+   ADAUSDT SHORT -0.5542 1660   2.0%   0:2    ok  [OK]   YES  [OK]
+   VVVUSDT SHORT -0.2424 1663   0.0%   1:2  CONF  [OK]    NO  [OK]
+   INJUSDT  LONG -0.6000 1655   7.0%   3:0    ok   [X]    NO  [OK]
+  AAVEUSDT SHORT -0.2400 1644   1.0%   0:3    ok  [OK]   YES  [OK]
+   SUIUSDT SHORT -0.1628 1647   3.0%   0:3    ok  [OK]   YES  [OK]
+
+=== SUMMARY ===
+Actual: 1W/10L PnL=-3.6967
+New scheme enters: 5/11 | 0W/5L PnL=-2.8204
+Filtered out: 6
+  HYPEUSDT: pnl=-0.5448
+  USELESSUSDT: pnl=+1.0300
+  AVAXUSDT: pnl=-0.2310
+  TAOUSDT: pnl=-0.2881
+  VVVUSDT: pnl=-0.2424
+  INJUSDT: pnl=-0.6000
+
+=== DETAIL PER TRADE ===
+
+HYPEUSDT SHORT PnL=-0.5448 cyc=1725
+  1h: -1(p=40.1030 e=40.5868)
+  15m: -1(p=40.1030 e=40.3200)
+  1m: -1(p=40.1030 e=40.1414)
+  Score 0:3 | Conflict=False | Momentum=9.0 | WouldEnter=False
+
+USELESSUSDT LONG PnL=+1.0300 cyc=1728
+  1h: 1(p=0.0788 e=0.0770)
+  15m: 0(p=0.0788 e=0.0788)
+  1m: 0(p=0.0788 e=0.0788)
+  Score 1:0 | Conflict=False | Momentum=2.0 | WouldEnter=False
+
+AVAXUSDT SHORT PnL=-0.2310 cyc=1719
+  1h: -1(p=9.8320 e=9.8794)
+  15m: -1(p=9.8320 e=9.8476)
+  1m: -1(p=9.8320 e=9.8363)
+  Score 0:3 | Conflict=False | Momentum=8.0 | WouldEnter=False
+
+TAOUSDT SHORT PnL=-0.2881 cyc=1719
+  1h: -1(p=309.2100 e=311.8836)
+  15m: -1(p=309.2100 e=310.0916)
+  1m: -1(p=309.2100 e=309.4439)
+  Score 0:3 | Conflict=False | Momentum=6.0 | WouldEnter=False
+
+ADAUSDT SHORT PnL=-0.5390 cyc=1719
+  1h: -1(p=0.2709 e=0.2728)
+  15m: -1(p=0.2709 e=0.2715)
+  1m: -1(p=0.2709 e=0.2710)
+  Score 0:3 | Conflict=False | Momentum=0.0 | WouldEnter=True
+
+CHIPUSDT LONG PnL=-1.3244 cyc=1700
+  1h: 1(p=0.0643 e=0.0633)
+  15m: 1(p=0.0643 e=0.0634)
+  1m: 1(p=0.0643 e=0.0641)
+  Score 3:0 | Conflict=False | Momentum=1.0 | WouldEnter=True
+
+ADAUSDT SHORT PnL=-0.5542 cyc=1660
+  1h: -1(p=0.2703 e=0.2734)
+  15m: -1(p=0.2703 e=0.2704)
+  1m: 0(p=0.2703 e=0.2703)
+  Score 0:2 | Conflict=False | Momentum=2.0 | WouldEnter=True
+
+VVVUSDT SHORT PnL=-0.2424 cyc=1663
+  1h: -1(p=16.2750 e=16.7441)
+  15m: -1(p=16.2750 e=16.3233)
+  1m: 1(p=16.2750 e=16.1259)
+  Score 1:2 | Conflict=True | Momentum=0.0 | WouldEnter=False
+
+INJUSDT LONG PnL=-0.6000 cyc=1655
+  1h: 1(p=4.8240 e=4.6940)
+  15m: 1(p=4.8240 e=4.7654)
+  1m: 1(p=4.8240 e=4.8202)
+  Score 3:0 | Conflict=False | Momentum=7.0 | WouldEnter=False
+
+AAVEUSDT SHORT PnL=-0.2400 cyc=1644
+  1h: -1(p=95.7700 e=98.0297)
+  15m: -1(p=95.7700 e=96.1955)
+  1m: -1(p=95.7700 e=95.8450)
+  Score 0:3 | Conflict=False | Momentum=1.0 | WouldEnter=True
+
+SUIUSDT SHORT PnL=-0.1628 cyc=1647
+  1h: -1(p=1.2407 e=1.2599)
+  15m: -1(p=1.2407 e=1.2430)
+  1m: -1(p=1.2407 e=1.2425)
+  Score 0:3 | Conflict=False | Momentum=3.0 | WouldEnter=True

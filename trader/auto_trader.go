@@ -690,11 +690,11 @@ func (at *AutoTrader) GetStore() *store.Store {
 	return at.store
 }
 
-// calculatePnLPercentage calculates P&L percentage (based on margin, automatically considers leverage)
-// Return rate = Unrealized P&L / Margin x 100%
-func calculatePnLPercentage(unrealizedPnl, marginUsed float64) float64 {
-	if marginUsed > 0 {
-		return (unrealizedPnl / marginUsed) * 100
+// calculatePnLPercentage calculates P&L percentage (based on position value)
+// Return rate = Unrealized P&L / PositionValue x 100%
+func calculatePnLPercentage(unrealizedPnl, positionValue float64) float64 {
+	if positionValue > 0 {
+		return (unrealizedPnl / positionValue) * 100
 	}
 	return 0.0
 }

@@ -143,4 +143,16 @@ export const dataApi = {
       headers: { 'Content-Type': 'application/json' },
     })
   },
+
+  async getSignalDebugFiles(traderId: string): Promise<{ name: string; size: number; modified_at: string; download_url: string }[]> {
+    const result = await httpClient.get<{ files: { name: string; size: number; modified_at: string; download_url: string }[] }>(
+      `${API_BASE}/signal-debug?trader_id=${traderId}`
+    )
+    if (!result.success) throw new Error('Failed to fetch signal debug files')
+    return result.data!.files || []
+  },
+
+  async downloadSignalDebugFile(traderId: string, fileName: string): Promise<Blob> {
+    return httpClient.download(`${API_BASE}/signal-debug/download?trader_id=${traderId}&file=${encodeURIComponent(fileName)}`)
+  },
 }

@@ -1,0 +1,12 @@
+
+| 8 | BCHUSDT | -1.44M | -0.48% | -0.42% |
+| 9 | ENAUSDT | -1.41M | -0.20% | -2.18% |
+| 10 | CRVUSDT | -1.17M | -1.83% | -3.07% |
+| 11 | AVAXUSDT | -1.16M | -0.45% | -0.76% |
+| 12 | LTCUSDT | -1.00M | -0.50% | -0.78% |
+| 13 | TONUSDT | -971.38K | +0.76% | -1.77% |
+| 14 | ASTERUSDT | -919.86K | -0.16% | -1.00% |
+| 15 | ADAUSDT | -838.13K | -0.05% |
+
+---
+Candidate coins in cycle: ['LAYERUSDT', 'ASTERUSDT', 'LDOUSDT', 'XAGUSDT', 'CHIPUSDT', 'HYPEUSDT']

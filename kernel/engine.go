@@ -40,6 +40,16 @@ type PositionInfo struct {
 	LiquidationPrice float64 `json:"liquidation_price"`
 	MarginUsed       float64 `json:"margin_used"`
 	UpdateTime       int64   `json:"update_time"` // Position update timestamp (milliseconds)
+
+	// Stop-loss / take-profit (from exchange orders or calculated)
+	StopLoss   float64 `json:"stop_loss"`
+	TakeProfit float64 `json:"take_profit"`
+
+	// Entry signal snapshot (recorded at open time)
+	EntryMACD    float64 `json:"entry_macd"`
+	EntryEMA20   float64 `json:"entry_ema20"`
+	EntryRSI     float64 `json:"entry_rsi"`
+	EntryATR14   float64 `json:"entry_atr14"`
 }
 
 // AccountInfo account information
@@ -116,6 +126,7 @@ type Context struct {
 	AltcoinLeverage     int                                `json:"-"`
 	Timeframes          []string                           `json:"-"`
 	ExchangeName        string                             `json:"-"` // Exchange identifier for direct kline feed
+	DebugDir            string                             `json:"-"` // If set, ComputeSignals writes per-symbol Markdown debug reports here
 }
 
 // Decision AI trading decision
